@@ -1,0 +1,30 @@
+{
+  "name": "每日早晚血壓紀錄與趨勢表",
+  "short_name": "血壓紀錄",
+  "description": "早上08:00、晚上19:00定時提醒回報血壓與心律，支援早晚藍黃趨勢圖表與一鍵匯出Excel。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#2563eb",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

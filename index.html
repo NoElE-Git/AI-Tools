@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>每日早晚血壓紀錄與趨勢表</title>
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="血壓紀錄" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 頂部導覽與提醒狀態列 -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">❤️</div>
+        <div>
+          <div class="brand-title-row">
+            <h1>每日早晚血壓紀錄與趨勢表</h1>
+            <span id="storageBadge" class="storage-badge">💾 儲存引擎檢查中...</span>
+          </div>
+          <p class="subtitle">早上 08:00（藍）＆ 晚上 19:00（黃）定時提醒 · 舒張壓 / 收縮壓 / 心律追蹤</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnNotificationPerm" class="btn btn-outline" type="button" title="開啟桌面推播提醒">
+          🔔 開啟系統提醒
+        </button>
+        <button id="btnTestReminder" class="btn btn-outline" type="button" title="立即測試提醒視窗與提示音">
+          🔊 測試提醒
+        </button>
+        <button id="btnExportExcel" class="btn btn-success" type="button">
+          📊 匯出 Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 即時提醒橫幅 (若到了 08:00 / 19:00 或尚未完成該時段打卡時顯示) -->
+    <section id="missedBanner" class="reminder-banner hidden" role="alert">
+      <div class="reminder-banner-content">
+        <span id="missedBannerBadge" class="slot-badge">提醒</span>
+        <div>
+          <strong id="missedBannerTitle">血壓回報提醒</strong>
+          <p id="missedBannerText">請記得量測並記錄今天的血壓與心律。</p>
+        </div>
+      </div>
+      <div class="reminder-banner-actions">
+        <button id="btnBannerQuickLog" class="btn btn-primary btn-sm" type="button">立即填寫</button>
+        <button id="btnBannerDismiss" class="btn btn-ghost btn-sm" type="button">稍後提醒</button>
+      </div>
+    </section>
+
+    <!-- 今日早晚打卡與下次提醒狀態 -->
+    <section class="status-grid" aria-label="今日提醒與量測狀態">
+      <div class="status-card status-morning">
+        <div class="status-card-header">
+          <span class="slot-pill slot-morning">☀️ 早上時段（08:00 提醒）</span>
+          <span id="morningCheckStatus" class="check-badge pending">尚未紀錄</span>
+        </div>
+        <div id="morningLatestValue" class="status-metric">-- / -- <small>mmHg</small> · -- <small>bpm</small></div>
+        <div class="status-meta" id="morningLatestTime">今日尚無早上量測紀錄</div>
+      </div>
+
+      <div class="status-card status-evening">
+        <div class="status-card-header">
+          <span class="slot-pill slot-evening">🌙 晚上時段（19:00 提醒）</span>
+          <span id="eveningCheckStatus" class="check-badge pending">尚未紀錄</span>
+        </div>
+        <div id="eveningLatestValue" class="status-metric">-- / -- <small>mmHg</small> · -- <small>bpm</small></div>
+        <div class="status-meta" id="eveningLatestTime">今日尚無晚上量測紀錄</div>
+      </div>
+
+      <div class="status-card status-schedule">
+        <div class="status-card-header">
+          <span class="slot-pill slot-neutral">⏰ 提醒排程與設定</span>
+          <span id="clockDisplay" class="clock-text">--:--:--</span>
+        </div>
+        <div id="nextReminderText" class="status-countdown">計算中...</div>
+        <div class="reminder-toggles">
+          <label class="toggle-item">
+            <input type="checkbox" id="toggleMorningReminder" checked />
+            <span>早 <input type="time" id="morningTimeInput" value="08:00" aria-label="早上提醒時間" /></span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="toggleEveningReminder" checked />
+            <span>晚 <input type="time" id="eveningTimeInput" value="19:00" aria-label="晚上提醒時間" /></span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="toggleSoundReminder" checked />
+            <span>提示音</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主要雙欄：左新增/編輯表單 + 右側趨勢圖表 -->
+    <section class="main-grid">
+      <!-- 新增紀錄表單 -->
+      <aside class="card form-card">
+        <div class="card-header">
+          <h2 id="formTitle">新增血壓回報紀錄</h2>
+          <div class="form-header-actions">
+            <button id="btnVoiceInput" class="btn btn-outline btn-sm" type="button" title="語音依序輸入收縮壓、舒張壓、心律">
+              🎙️ 語音輸入
+            </button>
+            <button id="btnCancelEdit" class="btn btn-ghost btn-sm hidden" type="button">取消編輯</button>
+          </div>
+        </div>
+
+        <form id="bpForm" novalidate>
+          <input type="hidden" id="editingId" value="" />
+
+          <div class="form-group">
+            <label>量測時段（自動綁定時間上午／下午）</label>
+            <div class="slot-selector" role="radiogroup" aria-label="量測時段">
+              <label class="slot-option morning">
+                <input type="radio" name="slot" value="morning" checked />
+                <span>☀️ 早上／上午（藍）</span>
+              </label>
+              <label class="slot-option evening">
+                <input type="radio" name="slot" value="evening" />
+                <span>🌙 晚上／下午（黃）</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inputDate">日期（年/月/日）</label>
+              <input type="date" id="inputDate" required />
+            </div>
+            <div class="form-group">
+              <label for="inputHour">時間（01~12時 / 00~59分）</label>
+              <div class="time-picker-group">
+                <span id="timeMeridiemTag" class="meridiem-tag morning">上午</span>
+                <select id="inputHour" class="time-select" aria-label="小時 (01至12)" required></select>
+                <span class="time-colon">:</span>
+                <div class="minute-wrap">
+                  <select id="inputMinute" class="time-select" aria-label="分鐘 (00至59循環)" required></select>
+                  <div class="minute-steppers" aria-label="分鐘循環微調">
+                    <button type="button" id="btnMinUp" class="step-btn" title="上一分鐘（循環）" aria-label="分鐘加一">▲</button>
+                    <button type="button" id="btnMinDown" class="step-btn" title="下一分鐘（循環）" aria-label="分鐘減一">▼</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="inputSys">收縮壓 <small>(mmHg)</small></label>
+              <div class="input-with-mic">
+                <input type="text" id="inputSys" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 120" required />
+                <button type="button" class="mic-field-btn" data-voice-target="inputSys" data-voice-label="收縮壓" title="語音輸入收縮壓" aria-label="語音輸入收縮壓">🎙️</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="inputDia">舒張壓 <small>(mmHg)</small></label>
+              <div class="input-with-mic">
+                <input type="text" id="inputDia" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 80" required />
+                <button type="button" class="mic-field-btn" data-voice-target="inputDia" data-voice-label="舒張壓" title="語音輸入舒張壓" aria-label="語音輸入舒張壓">🎙️</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="inputPulse">心律 <small>(bpm)</small></label>
+              <div class="input-with-mic">
+                <input type="text" id="inputPulse" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 72" required />
+                <button type="button" class="mic-field-btn" data-voice-target="inputPulse" data-voice-label="心律" title="語音輸入心律" aria-label="語音輸入心律">🎙️</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="liveCategoryPreview" class="bp-preview hidden"></div>
+
+          <div class="form-group">
+            <label for="inputNote">備註（選填）</label>
+            <input type="text" id="inputNote" maxlength="80" placeholder="例如：飯前量測、服藥後、休息5分鐘" />
+          </div>
+
+          <div id="formError" class="form-error hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button id="btnSubmitForm" class="btn btn-primary btn-block" type="submit">
+              💾 儲存紀錄
+            </button>
+          </div>
+        </form>
+
+        <div class="form-footer-tools">
+          <button id="btnLoadDemo" class="btn btn-ghost btn-xs" type="button">✨ 載入一年範例數據</button>
+          <button id="btnClearAll" class="btn btn-ghost btn-xs danger-text" type="button">🗑️ 清空全部資料</button>
+        </div>
+      </aside>
+
+      <!-- 趨勢圖表與區間統計 -->
+      <section class="card trend-card">
+        <div class="card-header trend-header">
+          <div>
+            <h2>血壓與心律趨勢圖表</h2>
+            <p class="card-desc">藍線代表 <strong>早上</strong>，黃線代表 <strong>晚上</strong></p>
+          </div>
+          <div class="legend-pills">
+            <span class="legend-item"><i class="dot dot-morning"></i> 早上（藍）</span>
+            <span class="legend-item"><i class="dot dot-evening"></i> 晚上（黃）</span>
+          </div>
+        </div>
+
+        <!-- 趨勢區間按鈕：a) 一周內 b) 4周 c) 三個月 d) 半年 f) 一年 -->
+        <div class="trend-controls">
+          <div class="tab-group" id="rangeTabs" role="tablist" aria-label="趨勢時間範圍">
+            <button class="tab-btn active" data-range="7d" type="button">一週內趨勢</button>
+            <button class="tab-btn" data-range="4w" type="button">4週趨勢</button>
+            <button class="tab-btn" data-range="3m" type="button">三個月趨勢</button>
+            <button class="tab-btn" data-range="6m" type="button">半年趨勢</button>
+            <button class="tab-btn" data-range="1y" type="button">一年趨勢</button>
+          </div>
+        </div>
+
+        <!-- 區間統計摘要 -->
+        <div class="summary-strip" id="trendSummaryStrip"></div>
+
+        <!-- SVG 互動式血壓（收縮/舒張）趨勢圖 -->
+        <div class="chart-block">
+          <div class="chart-sub-title">血壓趨勢（收縮壓／舒張壓 mmHg）</div>
+          <div class="chart-wrapper" id="bpChartWrapper">
+            <div id="bpChartTooltip" class="chart-tooltip hidden"></div>
+            <svg id="bpTrendChart" class="trend-svg" viewBox="0 0 820 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚血壓（收縮與舒張）趨勢圖"></svg>
+            <div id="bpChartEmptyState" class="empty-state hidden">
+              此時間區間尚無血壓紀錄，請在左側新增紀錄或點選「載入一年範例數據」預覽。
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG 互動式心律趨勢圖（置於血壓趨勢圖正下方） -->
+        <div class="chart-block">
+          <div class="chart-sub-title">心律趨勢（bpm）</div>
+          <div class="chart-wrapper chart-wrapper-pulse" id="pulseChartWrapper">
+            <div id="pulseChartTooltip" class="chart-tooltip hidden"></div>
+            <svg id="pulseTrendChart" class="trend-svg" viewBox="0 0 820 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚心律趨勢圖"></svg>
+            <div id="pulseChartEmptyState" class="empty-state hidden">
+              此時間區間尚無心律紀錄，請在左側新增紀錄或點選「載入一年範例數據」預覽。
+            </div>
+          </div>
+        </div>
+
+        <!-- 區間分組早晚對照趨勢表格 -->
+        <div class="trend-table-section">
+          <div class="sub-header">
+            <h3>區間早晚平均趨勢對照表</h3>
+            <span id="trendGroupingNote" class="grouping-note"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table trend-summary-table">
+              <thead>
+                <tr>
+                  <th>時段區間</th>
+                  <th class="col-morning">早上平均收縮/舒張壓</th>
+                  <th class="col-morning">早上平均心律</th>
+                  <th class="col-morning">早上筆數</th>
+                  <th class="col-evening">晚上平均收縮/舒張壓</th>
+                  <th class="col-evening">晚上平均心律</th>
+                  <th class="col-evening">晚上筆數</th>
+                </tr>
+              </thead>
+              <tbody id="trendTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- 完整歷史回報表格 -->
+    <section class="card records-card">
+      <div class="card-header records-header">
+        <div>
+          <h2>血壓回報紀錄明細表</h2>
+          <p class="card-desc">完整紀錄回報年/月/日、時間、早晚時段、收縮壓、舒張壓與心律</p>
+        </div>
+
+        <div class="records-filters">
+          <select id="filterSlot" aria-label="篩選早晚時段">
+            <option value="all">全部時段（早+晚）</option>
+            <option value="morning">僅看早上（藍）</option>
+            <option value="evening">僅看晚上（黃）</option>
+          </select>
+          <select id="filterRange" aria-label="篩選時間範圍">
+            <option value="all">全部日期</option>
+            <option value="7d">近一週</option>
+            <option value="4w">近4週</option>
+            <option value="3m">近三個月</option>
+            <option value="6m">近半年</option>
+            <option value="1y">近一年</option>
+          </select>
+          <input type="search" id="filterSearch" placeholder="搜尋日期或備註..." aria-label="搜尋紀錄" />
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table" id="recordsTable">
+          <thead>
+            <tr>
+              <th>年 / 月 / 日</th>
+              <th>時間</th>
+              <th>時段</th>
+              <th>收縮壓 (mmHg)</th>
+              <th>舒張壓 (mmHg)</th>
+              <th>心律 (bpm)</th>
+              <th>備註</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody"></tbody>
+        </table>
+      </div>
+      <div id="recordsEmptyState" class="empty-state hidden">
+        目前尚無符合條件的紀錄。
+      </div>
+      <div class="table-footer">
+        <span id="recordsCountLabel">共 0 筆紀錄</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- 彈出式整點提醒視窗 -->
+  <div id="reminderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div id="modalBadge" class="slot-pill slot-morning">☀️ 早上 08:00 血壓提醒</div>
+      <h2 id="modalTitle">該量測血壓囉！</h2>
+      <p id="modalDesc">請先靜坐休息 5 分鐘，再量測您的收縮壓、舒張壓與心律並完成回報。</p>
+      <div class="modal-actions">
+        <button id="btnModalLogNow" class="btn btn-primary" type="button">立即記錄血壓</button>
+        <button id="btnModalSnooze" class="btn btn-outline" type="button">10 分鐘後再提醒</button>
+        <button id="btnModalClose" class="btn btn-ghost" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈出式語音輸入與資料確認視窗 -->
+  <div id="voiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="voice-modal-header">
+        <span id="voiceListenBadge" class="slot-pill slot-morning">🎙️ 語音輸入</span>
+        <button id="btnVoiceRetry" class="btn btn-outline btn-xs" type="button">🔄 重新語音輸入</button>
+      </div>
+      <h2 id="voiceModalTitle">語音輸入血壓與心律</h2>
+      <p id="voiceStatusText" class="voice-status">請依序唸出三個數字：「收縮壓、舒張壓、心律」（例如：120、80、72）</p>
+
+      <div id="voiceListeningBox" class="voice-listening-box">
+        <div class="voice-pulse-dot" aria-hidden="true"></div>
+        <div class="voice-transcript-box">
+          <div class="voice-transcript-label">即時數字辨識（收縮壓 ／ 舒張壓 ／ 心律）：</div>
+          <div id="voiceTranscript" class="voice-transcript-text">請說話，正在收音中...</div>
+        </div>
+        <button id="btnVoiceStop" class="btn btn-primary btn-sm" type="button">完成辨識</button>
+      </div>
+
+      <div id="voiceConfirmBox" class="voice-confirm-box hidden">
+        <div class="voice-parsed-note" id="voiceRawSummary"></div>
+
+        <div class="form-group">
+          <label>量測時段（依語音輸入時之現在時間自動判定）</label>
+          <div class="slot-selector" role="radiogroup" aria-label="語音確認時段">
+            <label class="slot-option morning">
+              <input type="radio" name="voiceSlot" value="morning" checked />
+              <span>☀️ 早上／上午（藍）</span>
+            </label>
+            <label class="slot-option evening">
+              <input type="radio" name="voiceSlot" value="evening" />
+              <span>🌙 晚上／下午（黃）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="voiceDate">日期（年/月/日）</label>
+            <input type="date" id="voiceDate" required />
+          </div>
+          <div class="form-group">
+            <label for="voiceHour">時間（上午／下午）</label>
+            <div class="time-picker-group">
+              <span id="voiceMeridiemTag" class="meridiem-tag morning">上午</span>
+              <select id="voiceHour" class="time-select" aria-label="語音確認小時"></select>
+              <span class="time-colon">:</span>
+              <select id="voiceMinute" class="time-select" aria-label="語音確認分鐘"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="voiceSys">收縮壓 <small>(mmHg)</small></label>
+            <div class="input-with-mic">
+              <input type="text" id="voiceSys" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 120" required />
+              <button type="button" class="mic-field-btn" data-voice-target="voiceSys" data-voice-label="收縮壓" title="語音重錄收縮壓" aria-label="語音重錄收縮壓">🎙️</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="voiceDia">舒張壓 <small>(mmHg)</small></label>
+            <div class="input-with-mic">
+              <input type="text" id="voiceDia" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 80" required />
+              <button type="button" class="mic-field-btn" data-voice-target="voiceDia" data-voice-label="舒張壓" title="語音重錄舒張壓" aria-label="語音重錄舒張壓">🎙️</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="voicePulse">心律 <small>(bpm)</small></label>
+            <div class="input-with-mic">
+              <input type="text" id="voicePulse" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 72" required />
+              <button type="button" class="mic-field-btn" data-voice-target="voicePulse" data-voice-label="心律" title="語音重錄心律" aria-label="語音重錄心律">🎙️</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="voiceNote">備註（選填）</label>
+          <input type="text" id="voiceNote" maxlength="80" placeholder="例如：飯前量測、服藥後、休息5分鐘" />
+        </div>
+
+        <div id="voiceError" class="form-error hidden" role="alert"></div>
+      </div>
+
+      <div class="modal-actions voice-modal-actions">
+        <button id="btnVoiceCancel" class="btn btn-ghost" type="button">取消</button>
+        <button id="btnVoiceConfirm" class="btn btn-primary" type="button">✅ 確認儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="xlsx-export.js"></script>
+  <script src="native-sqlite-bridge.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
