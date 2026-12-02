@@ -1188,6 +1188,19 @@ html {
   max-width: 100%;
 }
 
+.bp-preview.bp-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid #fde68a;
+}
+
+.chart-scroll-area {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .table-scroll {
   width: 100%;
   max-width: 100%;
@@ -1201,6 +1214,34 @@ html {
 }
 
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  /* 防止 iOS Safari 點擊輸入框或下拉選單時自動放大頁面 */
+  .form-group input,
+  .form-group select,
+  .time-select,
+  .records-filters select,
+  .records-filters input,
+  .reminder-toggles input[type="time"] {
+    font-size: 16px !important;
+  }
+
+  /* 手機版放大血壓與心律趨勢線圖，並支援獨立左右滑動 */
+  .chart-wrapper {
+    padding: 8px 6px;
+    min-height: 290px;
+  }
+
+  #bpTrendChart {
+    width: 820px;
+    min-width: 820px;
+    height: 320px;
+  }
+
+  #pulseTrendChart {
+    width: 820px;
+    min-width: 820px;
+    height: 270px;
+  }
+
   .desktop-only-btn {
     display: none !important;
   }

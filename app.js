@@ -91,10 +91,12 @@
     trendSummaryStrip: document.getElementById('trendSummaryStrip'),
     bpTrendChart: document.getElementById('bpTrendChart'),
     bpChartWrapper: document.getElementById('bpChartWrapper'),
+    bpChartScroll: document.getElementById('bpChartScroll'),
     bpChartTooltip: document.getElementById('bpChartTooltip'),
     bpChartEmptyState: document.getElementById('bpChartEmptyState'),
     pulseTrendChart: document.getElementById('pulseTrendChart'),
     pulseChartWrapper: document.getElementById('pulseChartWrapper'),
+    pulseChartScroll: document.getElementById('pulseChartScroll'),
     pulseChartTooltip: document.getElementById('pulseChartTooltip'),
     pulseChartEmptyState: document.getElementById('pulseChartEmptyState'),
     trendGroupingNote: document.getElementById('trendGroupingNote'),
@@ -124,19 +126,7 @@
     voiceTranscript: document.getElementById('voiceTranscript'),
     btnVoiceStop: document.getElementById('btnVoiceStop'),
     btnVoiceRetry: document.getElementById('btnVoiceRetry'),
-    voiceConfirmBox: document.getElementById('voiceConfirmBox'),
-    voiceRawSummary: document.getElementById('voiceRawSummary'),
-    voiceDate: document.getElementById('voiceDate'),
-    voiceMeridiemTag: document.getElementById('voiceMeridiemTag'),
-    voiceHour: document.getElementById('voiceHour'),
-    voiceMinute: document.getElementById('voiceMinute'),
-    voiceSys: document.getElementById('voiceSys'),
-    voiceDia: document.getElementById('voiceDia'),
-    voicePulse: document.getElementById('voicePulse'),
-    voiceNote: document.getElementById('voiceNote'),
-    voiceError: document.getElementById('voiceError'),
     btnVoiceCancel: document.getElementById('btnVoiceCancel'),
-    btnVoiceConfirm: document.getElementById('btnVoiceConfirm'),
 
     nameModal: document.getElementById('nameModal'),
     nameForm: document.getElementById('nameForm'),
@@ -665,6 +655,9 @@
         btn.classList.toggle('active', btn.dataset.page === page);
       });
     }
+    if (page === 'bp-chart' || page === 'pulse-chart' || page === 'trend-table') {
+      renderTrendSection();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -786,7 +779,6 @@
     if (!date || !time) return '請填寫完整的日期（年/月/日）與時間。';
     if (!Number.isFinite(sys) || sys < 50 || sys > 260) return '收縮壓請輸入 50 至 260 之間的數值。';
     if (!Number.isFinite(dia) || dia < 30 || dia > 180) return '舒張壓請輸入 30 至 180 之間的數值。';
-    if (dia >= sys) return '舒張壓應小於收縮壓，請確認數值是否輸入顛倒。';
     if (!Number.isFinite(pulse) || pulse < 30 || pulse > 220) return '心律請輸入 30 至 220 bpm 之間的數值。';
     return null;
   }
@@ -820,8 +812,14 @@
   function updateLivePreview() {
     const sys = Number(el.inputSys.value);
     const dia = Number(el.inputDia.value);
-    if (!sys || !dia || sys <= dia) {
+    if (!sys || !dia) {
       el.liveCategoryPreview.classList.add('hidden');
+      return;
+    }
+    if (dia >= sys) {
+      el.liveCategoryPreview.className = 'bp-preview bp-warn';
+      el.liveCategoryPreview.textContent = '⚠️ 提醒：舒張壓高於或等於收縮壓，請確認數值是否輸入顛倒（仍可儲存）';
+      el.liveCategoryPreview.classList.remove('hidden');
       return;
     }
     const cat = classifyBP(sys, dia);
@@ -873,7 +871,11 @@
       sortRecordsInMemory();
       resetFormDefaults();
       renderAll();
-      showToast(editId ? '已更新血壓紀錄！' : `已儲存${slot === 'morning' ? '早上' : '晚上'}血壓紀錄！`);
+      if (dia >= sys) {
+        showToast('⚠️ 已儲存紀錄（提醒：舒張壓高於或等於收縮壓，如需修改可至明細編輯）');
+      } else {
+        showToast(editId ? '已更新血壓紀錄！' : `已儲存${slot === 'morning' ? '早上' : '晚上'}血壓紀錄！`);
+      }
     } catch {
       showFormError('儲存失敗，請確認瀏覽器或本機資料庫權限。');
     }
@@ -1131,6 +1133,7 @@
     renderSingleTrendChart({
       svg: el.bpTrendChart,
       wrapper: el.bpChartWrapper,
+      scrollEl: el.bpChartScroll,
       tooltip: el.bpChartTooltip,
       emptyEl: el.bpChartEmptyState,
       buckets: chartBuckets,
@@ -1142,18 +1145,19 @@
     renderSingleTrendChart({
       svg: el.pulseTrendChart,
       wrapper: el.pulseChartWrapper,
+      scrollEl: el.pulseChartScroll,
       tooltip: el.pulseChartTooltip,
       emptyEl: el.pulseChartEmptyState,
       buckets: chartBuckets,
       hasData: hasChartData,
       todayIdx,
       mode: 'pulse',
-      height: 260
+      height: 270
     });
     renderTrendTable(tableBuckets);
   }
 
-  function renderSingleTrendChart({ svg, wrapper, tooltip, emptyEl, buckets, hasData, todayIdx, mode, height }) {
+  function renderSingleTrendChart({ svg, wrapper, scrollEl, tooltip, emptyEl, buckets, hasData, todayIdx, mode, height }) {
     svg.innerHTML = '';
     tooltip.classList.add('hidden');
 
@@ -1166,8 +1170,19 @@
     svg.classList.remove('hidden');
     emptyEl.classList.add('hidden');
 
-    const W = 820;
+    const W = Math.max(820, buckets.length * 42);
     const H = height || 320;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const isNarrow = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1024);
+    if (isNarrow || W > 820) {
+      svg.style.width = `${W}px`;
+      svg.style.minWidth = `${W}px`;
+      svg.style.height = `${H}px`;
+    } else {
+      svg.style.width = '';
+      svg.style.minWidth = '';
+      svg.style.height = '';
+    }
     const pad = { top: 26, right: 24, bottom: 40, left: 50 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
@@ -1257,8 +1272,8 @@
       svg.appendChild(lbl);
     }
 
-    // X-axis labels (thin out to max ~10 labels)
-    const maxLabels = 10;
+    // X-axis labels (thin out proportionally to chart width)
+    const maxLabels = Math.max(10, Math.floor(W / 70));
     const step = Math.max(1, Math.ceil(buckets.length / maxLabels));
     buckets.forEach((b, idx) => {
       if (idx % step !== 0 && idx !== buckets.length - 1 && idx !== todayIdx) return;
@@ -1367,7 +1382,7 @@
         style: 'cursor: crosshair'
       });
 
-      rect.addEventListener('mouseenter', () => {
+      const showPointTooltip = () => {
         hoverLine.setAttribute('x1', String(cx));
         hoverLine.setAttribute('x2', String(cx));
         hoverLine.classList.remove('hidden');
@@ -1389,10 +1404,14 @@
         const svgRect = svg.getBoundingClientRect();
         const wrapRect = wrapper.getBoundingClientRect();
         const px = (cx / W) * svgRect.width + (svgRect.left - wrapRect.left);
-        const leftPos = px > wrapRect.width * 0.65 ? px - tooltip.offsetWidth - 14 : px + 14;
-        tooltip.style.left = `${Math.max(8, leftPos)}px`;
-        tooltip.style.top = `14px`;
-      });
+        const maxLeft = Math.max(8, wrapRect.width - tooltip.offsetWidth - 8);
+        const rawLeft = px > wrapRect.width * 0.6 ? px - tooltip.offsetWidth - 12 : px + 12;
+        tooltip.style.left = `${Math.min(maxLeft, Math.max(8, rawLeft))}px`;
+        tooltip.style.top = `12px`;
+      };
+
+      rect.addEventListener('mouseenter', showPointTooltip);
+      rect.addEventListener('click', showPointTooltip);
 
       rect.addEventListener('mouseleave', () => {
         hoverLine.classList.add('hidden');
@@ -1401,6 +1420,17 @@
 
       svg.appendChild(rect);
     });
+
+    // Auto-scroll chart near "today" when scrollable horizontally
+    if (scrollEl && todayIdx >= 0 && buckets.length > 1) {
+      requestAnimationFrame(() => {
+        const maxScroll = scrollEl.scrollWidth - scrollEl.clientWidth;
+        if (maxScroll > 0) {
+          const targetX = (xAt(todayIdx) / W) * scrollEl.scrollWidth;
+          scrollEl.scrollLeft = Math.max(0, Math.min(maxScroll, targetX - scrollEl.clientWidth * 0.72));
+        }
+      });
+    }
   }
 
   function renderTrendTable(buckets) {
@@ -1736,14 +1766,6 @@
   function applyCurrentTimeToVoiceModal() {
     const now = new Date();
     const parsed = from24HourTime(toTimeStr(now));
-    el.voiceDate.value = toDateStr(now);
-    el.voiceHour.value = parsed.hour12;
-    el.voiceMinute.value = parsed.minute;
-
-    const radio = el.voiceModal.querySelector(`input[name="voiceSlot"][value="${parsed.slot}"]`);
-    if (radio) radio.checked = true;
-    syncMeridiemTag(el.voiceMeridiemTag, parsed.slot);
-
     const isMorning = parsed.slot === 'morning';
     el.voiceListenBadge.className = `slot-pill ${isMorning ? 'slot-morning' : 'slot-evening'}`;
     el.voiceListenBadge.textContent = isMorning ? '🎙️ 語音輸入（目前：上午／早上）' : '🎙️ 語音輸入（目前：下午／晚上）';
@@ -1785,20 +1807,18 @@
     el.formError.classList.add('hidden');
     updateLivePreview();
 
-    el.bpForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    requestAnimationFrame(() => {
+      el.bpForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
     if (nums.length >= 3) {
-      el.inputNote.focus();
-      showToast(`語音辨識完成（${nums[0]} / ${nums[1]} · 心律 ${nums[2]}），請確認後點「儲存紀錄」！`);
+      showToast(`語音已帶入（${nums[0]} / ${nums[1]} · 心律 ${nums[2]}），請確認後點「儲存紀錄」！`);
     } else if (infoMsg) {
       showToast(infoMsg);
-      if (!el.inputSys.value) el.inputSys.focus();
     } else if (nums.length > 0) {
       showToast(`已帶入 ${nums.length} 組語音數字，請補充其餘欄位後儲存。`);
-      if (!el.inputDia.value) el.inputDia.focus();
-      else el.inputPulse.focus();
     } else {
       showToast('未偵測到語音數字，請直接輸入數字或再試一次。');
-      el.inputSys.focus();
     }
   }
 
@@ -1810,18 +1830,16 @@
     applyCurrentTimeToVoiceModal();
 
     el.voiceListeningBox.classList.remove('hidden');
-    el.voiceConfirmBox.classList.add('hidden');
-    el.btnVoiceConfirm.classList.add('hidden');
-    el.voiceError.classList.add('hidden');
     el.voiceTranscript.textContent = '正在啟動麥克風...';
-    el.voiceStatusText.textContent = '聽到提示音後，請依序唸出三個數字（例如：120、80、72）';
+    el.voiceStatusText.textContent = '聽到提示音後，請依序唸出三個數字：「收縮壓、舒張壓、心律」（完成後將自動帶回主畫面確認儲存）';
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      showVoiceConfirmStep('', '此瀏覽器不支援語音辨識（建議使用 Chrome 或 Edge），您可直接在此確認欄位輸入數字與備註。');
+      showVoiceConfirmStep('', '此瀏覽器不支援網頁語音辨識，您可直接點欄位使用鍵盤聽寫或手動輸入。');
       return;
     }
 
+    const isIOS = /(iPhone|iPad|iPod)/i.test(navigator.userAgent);
     voiceListeningActive = true;
 
     const launchSession = (isRestart) => {
@@ -1829,7 +1847,7 @@
       const rec = new SpeechRec();
       rec.lang = 'zh-TW';
       rec.interimResults = true;
-      rec.continuous = true;
+      rec.continuous = !isIOS;
       rec.maxAlternatives = 5;
       activeRecognition = rec;
 
@@ -1863,12 +1881,12 @@
       };
 
       rec.onerror = (event) => {
-        if (event.error === 'no-speech' && voiceListeningActive && voiceRestartCount < 3) {
+        if (event.error === 'no-speech' && !isIOS && voiceListeningActive && voiceRestartCount < 3) {
           return;
         }
         const msg = event.error === 'not-allowed'
           ? '未取得麥克風權限，請允許瀏覽器使用麥克風，或直接手動輸入數字。'
-          : `語音辨識中斷（${event.error}），請確認數字或點「重新語音輸入」。`;
+          : `語音辨識結束（${event.error}），已跳回主畫面供確認。`;
         showVoiceConfirmStep(latestTranscript, msg);
       };
 
@@ -1876,11 +1894,11 @@
         if (!voiceListeningActive || activeRecognition !== rec) return;
         voiceAccumulatedTranscript = latestTranscript;
         const nums = extractNumbersFromSpeech(latestTranscript);
-        if (nums.length >= 3) {
+        if (nums.length >= 3 || isIOS) {
           showVoiceConfirmStep(latestTranscript);
           return;
         }
-        if (voiceRestartCount < 4) {
+        if (voiceRestartCount < 3) {
           voiceRestartCount += 1;
           setTimeout(() => launchSession(true), 60);
         } else {
@@ -1988,47 +2006,50 @@
     el.voiceModal.classList.add('hidden');
   }
 
-  async function confirmVoiceSave() {
-    el.voiceError.classList.add('hidden');
-    const slot = el.voiceModal.querySelector('input[name="voiceSlot"]:checked')?.value || 'morning';
-    const date = el.voiceDate.value;
-    const time = to24HourTime(slot, el.voiceHour.value, el.voiceMinute.value);
-    const sys = Number(el.voiceSys.value);
-    const dia = Number(el.voiceDia.value);
-    const pulse = Number(el.voicePulse.value);
-    const note = el.voiceNote.value.trim();
+  // --- Keep Bottom Tab Bar Pinned & Unscaled During Pinch-Zoom ---
+  function bindMobileTabBarViewportLock() {
+    const bar = el.mobileTabBar;
+    if (!bar || !window.visualViewport) return;
 
-    const err = validateBPFields({ date, time, sys, dia, pulse });
-    if (err) {
-      el.voiceError.textContent = err;
-      el.voiceError.classList.remove('hidden');
-      return;
-    }
+    const updateBarPosition = () => {
+      const style = window.getComputedStyle(bar);
+      if (style.display === 'none') return;
 
-    const newRecord = {
-      id: generateId(),
-      date,
-      time,
-      slot,
-      sys,
-      dia,
-      pulse,
-      note,
-      createdAt: new Date().toISOString()
+      const vv = window.visualViewport;
+      const isZoomed = vv.scale > 1.02;
+      const isKeyboardOpen = !isZoomed && vv.height < window.innerHeight - 140;
+
+      if (isKeyboardOpen) {
+        bar.style.visibility = 'hidden';
+        return;
+      }
+      bar.style.visibility = 'visible';
+
+      if (!isZoomed && vv.offsetTop === 0 && vv.offsetLeft === 0) {
+        bar.style.top = '';
+        bar.style.left = '';
+        bar.style.right = '';
+        bar.style.bottom = '';
+        bar.style.width = '';
+        bar.style.transformOrigin = '';
+        bar.style.transform = '';
+        return;
+      }
+
+      const inv = 1 / vv.scale;
+      bar.style.top = '0px';
+      bar.style.left = '0px';
+      bar.style.right = 'auto';
+      bar.style.bottom = 'auto';
+      bar.style.width = `${vv.width * vv.scale}px`;
+      bar.style.transformOrigin = 'top left';
+      bar.style.transform = `translate3d(${vv.offsetLeft}px, ${vv.offsetTop + vv.height}px, 0) scale(${inv}) translateY(-100%)`;
     };
 
-    try {
-      await window.BPStorage.saveRecord(newRecord);
-      records.push(newRecord);
-      sortRecordsInMemory();
-      closeVoiceModal();
-      resetFormDefaults();
-      renderAll();
-      showToast(`語音紀錄已儲存（${slot === 'morning' ? '早上' : '晚上'} ${sys}/${dia} mmHg）！`);
-    } catch {
-      el.voiceError.textContent = '儲存失敗，請確認儲存權限。';
-      el.voiceError.classList.remove('hidden');
-    }
+    window.visualViewport.addEventListener('resize', updateBarPosition);
+    window.visualViewport.addEventListener('scroll', updateBarPosition);
+    window.addEventListener('resize', updateBarPosition);
+    updateBarPosition();
   }
 
   // --- Event Bindings ---
@@ -2089,7 +2110,7 @@
     el.btnMinUp.addEventListener('click', () => stepSelectCircular(el.inputMinute, -1));
     el.btnMinDown.addEventListener('click', () => stepSelectCircular(el.inputMinute, 1));
 
-    [el.inputSys, el.inputDia, el.inputPulse, el.voiceSys, el.voiceDia, el.voicePulse].forEach(bindDigitsOnly);
+    [el.inputSys, el.inputDia, el.inputPulse].forEach(bindDigitsOnly);
 
     el.bpForm.addEventListener('submit', handleFormSubmit);
     el.btnCancelEdit.addEventListener('click', () => resetFormDefaults());
@@ -2099,19 +2120,11 @@
     el.btnLoadDemo.addEventListener('click', loadDemoData);
     el.btnClearAll.addEventListener('click', clearAllData);
 
-    // Voice input & confirmation bindings
+    // Voice input bindings (completion populates main form and jumps back to input page)
     el.btnVoiceInput.addEventListener('click', openVoiceModal);
     el.btnVoiceStop.addEventListener('click', () => showVoiceConfirmStep(latestTranscript));
     el.btnVoiceRetry.addEventListener('click', startVoiceRecognition);
     el.btnVoiceCancel.addEventListener('click', closeVoiceModal);
-    el.btnVoiceConfirm.addEventListener('click', confirmVoiceSave);
-    el.voiceModal.querySelectorAll('input[name="voiceSlot"]').forEach(radio => {
-      radio.addEventListener('change', () => {
-        syncMeridiemTag(el.voiceMeridiemTag, radio.value);
-      });
-    });
-    enableCircularSelect(el.voiceHour);
-    enableCircularSelect(el.voiceMinute);
 
     // Single-field voice input buttons (收縮壓 / 舒張壓 / 心律 on both form & confirm modal)
     document.addEventListener('click', (e) => {
@@ -2235,7 +2248,6 @@
   // --- Init ---
   async function init() {
     populateTimeSelects(el.inputHour, el.inputMinute);
-    populateTimeSelects(el.voiceHour, el.voiceMinute);
 
     try {
       const info = await window.BPStorage.init();
@@ -2260,6 +2272,7 @@
     renderUserGreeting();
     resetFormDefaults();
     bindEvents();
+    bindMobileTabBarViewportLock();
     updateNotificationButton();
     renderAll();
     checkRemindersTick();

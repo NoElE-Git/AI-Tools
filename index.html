@@ -234,7 +234,9 @@
           <div class="chart-sub-title">血壓趨勢（收縮壓／舒張壓 mmHg）</div>
           <div class="chart-wrapper" id="bpChartWrapper">
             <div id="bpChartTooltip" class="chart-tooltip hidden"></div>
-            <svg id="bpTrendChart" class="trend-svg" viewBox="0 0 820 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚血壓（收縮與舒張）趨勢圖"></svg>
+            <div class="chart-scroll-area" id="bpChartScroll">
+              <svg id="bpTrendChart" class="trend-svg" viewBox="0 0 820 320" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚血壓（收縮與舒張）趨勢圖"></svg>
+            </div>
             <div id="bpChartEmptyState" class="empty-state hidden">
               此時間區間尚無血壓紀錄，請在左側新增紀錄或點選「載入一年範例數據」預覽。
             </div>
@@ -246,7 +248,9 @@
           <div class="chart-sub-title">心律趨勢（bpm）</div>
           <div class="chart-wrapper chart-wrapper-pulse" id="pulseChartWrapper">
             <div id="pulseChartTooltip" class="chart-tooltip hidden"></div>
-            <svg id="pulseTrendChart" class="trend-svg" viewBox="0 0 820 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚心律趨勢圖"></svg>
+            <div class="chart-scroll-area" id="pulseChartScroll">
+              <svg id="pulseTrendChart" class="trend-svg" viewBox="0 0 820 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="早晚心律趨勢圖"></svg>
+            </div>
             <div id="pulseChartEmptyState" class="empty-state hidden">
               此時間區間尚無心律紀錄，請在左側新增紀錄或點選「載入一年範例數據」預覽。
             </div>
@@ -346,15 +350,15 @@
     </div>
   </div>
 
-  <!-- 彈出式語音輸入與資料確認視窗 -->
+  <!-- 彈出式語音輸入聆聽視窗（完成後自動跳回主頁面表單確認儲存） -->
   <div id="voiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
     <div class="modal-card modal-card-wide">
       <div class="voice-modal-header">
         <span id="voiceListenBadge" class="slot-pill slot-morning">🎙️ 語音輸入</span>
-        <button id="btnVoiceRetry" class="btn btn-outline btn-xs" type="button">🔄 重新語音輸入</button>
+        <button id="btnVoiceRetry" class="btn btn-outline btn-xs" type="button">🔄 重新收音</button>
       </div>
       <h2 id="voiceModalTitle">語音輸入血壓與心律</h2>
-      <p id="voiceStatusText" class="voice-status">請依序唸出三個數字：「收縮壓、舒張壓、心律」（例如：120、80、72）</p>
+      <p id="voiceStatusText" class="voice-status">請依序唸出三個數字：「收縮壓、舒張壓、心律」（完成後將自動帶回主畫面確認儲存）</p>
 
       <div id="voiceListeningBox" class="voice-listening-box">
         <div class="voice-pulse-dot" aria-hidden="true"></div>
@@ -362,77 +366,11 @@
           <div class="voice-transcript-label">即時數字辨識（收縮壓 ／ 舒張壓 ／ 心律）：</div>
           <div id="voiceTranscript" class="voice-transcript-text">請說話，正在收音中...</div>
         </div>
-        <button id="btnVoiceStop" class="btn btn-primary btn-sm" type="button">完成辨識</button>
-      </div>
-
-      <div id="voiceConfirmBox" class="voice-confirm-box hidden">
-        <div class="voice-parsed-note" id="voiceRawSummary"></div>
-
-        <div class="form-group">
-          <label>量測時段</label>
-          <div class="slot-selector" role="radiogroup" aria-label="語音確認時段">
-            <label class="slot-option morning">
-              <input type="radio" name="voiceSlot" value="morning" checked />
-              <span>☀️ 早上／上午（藍）</span>
-            </label>
-            <label class="slot-option evening">
-              <input type="radio" name="voiceSlot" value="evening" />
-              <span>🌙 晚上／下午（黃）</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label for="voiceDate">日期（年/月/日）</label>
-            <input type="date" id="voiceDate" required />
-          </div>
-          <div class="form-group">
-            <label for="voiceHour">時間（上午／下午）</label>
-            <div class="time-picker-group">
-              <span id="voiceMeridiemTag" class="meridiem-tag morning">上午</span>
-              <select id="voiceHour" class="time-select" aria-label="語音確認小時"></select>
-              <span class="time-colon">:</span>
-              <select id="voiceMinute" class="time-select" aria-label="語音確認分鐘"></select>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="form-group">
-            <label for="voiceSys">收縮壓 <small>(mmHg)</small></label>
-            <div class="input-with-mic">
-              <input type="text" id="voiceSys" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 120" required />
-              <button type="button" class="mic-field-btn" data-voice-target="voiceSys" data-voice-label="收縮壓" title="語音重錄收縮壓" aria-label="語音重錄收縮壓">🎙️</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="voiceDia">舒張壓 <small>(mmHg)</small></label>
-            <div class="input-with-mic">
-              <input type="text" id="voiceDia" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 80" required />
-              <button type="button" class="mic-field-btn" data-voice-target="voiceDia" data-voice-label="舒張壓" title="語音重錄舒張壓" aria-label="語音重錄舒張壓">🎙️</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="voicePulse">心律 <small>(bpm)</small></label>
-            <div class="input-with-mic">
-              <input type="text" id="voicePulse" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="例如 72" required />
-              <button type="button" class="mic-field-btn" data-voice-target="voicePulse" data-voice-label="心律" title="語音重錄心律" aria-label="語音重錄心律">🎙️</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="voiceNote">備註（選填）</label>
-          <input type="text" id="voiceNote" maxlength="80" placeholder="例如：飯前量測、服藥後、休息5分鐘" />
-        </div>
-
-        <div id="voiceError" class="form-error hidden" role="alert"></div>
+        <button id="btnVoiceStop" class="btn btn-primary btn-sm" type="button">完成並帶入</button>
       </div>
 
       <div class="modal-actions voice-modal-actions">
         <button id="btnVoiceCancel" class="btn btn-ghost" type="button">取消</button>
-        <button id="btnVoiceConfirm" class="btn btn-primary" type="button">✅ 確認儲存</button>
       </div>
     </div>
   </div>
