@@ -123,6 +123,10 @@
     voiceListenBadge: document.getElementById('voiceListenBadge'),
     voiceStatusText: document.getElementById('voiceStatusText'),
     voiceListeningBox: document.getElementById('voiceListeningBox'),
+    voiceSlotsRow: document.getElementById('voiceSlotsRow'),
+    voiceSlotVal0: document.getElementById('voiceSlotVal0'),
+    voiceSlotVal1: document.getElementById('voiceSlotVal1'),
+    voiceSlotVal2: document.getElementById('voiceSlotVal2'),
     voiceTranscript: document.getElementById('voiceTranscript'),
     btnVoiceStop: document.getElementById('btnVoiceStop'),
     btnVoiceRetry: document.getElementById('btnVoiceRetry'),
@@ -812,19 +816,12 @@
   function updateLivePreview() {
     const sys = Number(el.inputSys.value);
     const dia = Number(el.inputDia.value);
-    if (!sys || !dia) {
+    if (!sys || !dia || dia < sys) {
       el.liveCategoryPreview.classList.add('hidden');
       return;
     }
-    if (dia >= sys) {
-      el.liveCategoryPreview.className = 'bp-preview bp-warn';
-      el.liveCategoryPreview.textContent = '⚠️ 提醒：舒張壓高於或等於收縮壓，請確認數值是否輸入顛倒（仍可儲存）';
-      el.liveCategoryPreview.classList.remove('hidden');
-      return;
-    }
-    const cat = classifyBP(sys, dia);
-    el.liveCategoryPreview.className = `bp-preview ${cat.cls}`;
-    el.liveCategoryPreview.textContent = `即時評估：${cat.label}（${sys} / ${dia} mmHg）`;
+    el.liveCategoryPreview.className = 'bp-preview bp-warn';
+    el.liveCategoryPreview.textContent = '⚠️ 提醒：舒張壓高於或等於收縮壓，請確認數值是否輸入顛倒（仍可儲存）';
     el.liveCategoryPreview.classList.remove('hidden');
   }
 
@@ -1760,14 +1757,17 @@
     updateMissedBanner(new Date());
   }
 
-  // --- Voice Input Workflow (Fast <1s Interim Recognition) ---
+  // --- Voice Input Workflow (0.5s Breakpoint Auto-Switching: 收縮 -> 舒張 -> 心律) ---
+  const VOICE_PAUSE_MS = 500;
   let voiceListeningActive = false;
   let voiceAccumulatedTranscript = '';
   let voiceSettleTimer = null;
+  let voiceBreakpointTimer = null;
   let voiceRestartCount = 0;
+  let lockedSlotCount = 0;
   let activeMicBtn = null;
 
-  function playMicReadyBeep() {
+  function playTone(freq, durationSec, volume) {
     if (!settings.soundEnabled) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1776,23 +1776,33 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.value = 880;
+      osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+      gain.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSec);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(ctx.currentTime);
-      osc.stop(ctx.currentTime + 0.095);
+      osc.stop(ctx.currentTime + durationSec + 0.01);
     } catch {
       // Ignore audio block
     }
   }
 
+  function playMicReadyBeep() {
+    playTone(880, 0.085, 0.12);
+  }
+
+  function playSlotAdvanceTick() {
+    playTone(1046.5, 0.055, 0.08);
+  }
+
   function stopActiveRecognition() {
     voiceListeningActive = false;
     clearTimeout(voiceSettleTimer);
+    clearTimeout(voiceBreakpointTimer);
     voiceSettleTimer = null;
+    voiceBreakpointTimer = null;
     if (activeMicBtn) {
       activeMicBtn.classList.remove('listening');
       activeMicBtn = null;
@@ -1819,12 +1829,32 @@
     el.voiceListenBadge.textContent = isMorning ? '🎙️ 語音輸入（目前：上午／早上）' : '🎙️ 語音輸入（目前：下午／晚上）';
   }
 
-  function formatLiveNumericPreview(nums) {
-    if (!nums || nums.length === 0) return '請說話，正在收音中...';
+  function updateVoiceSlotUI(nums, activeIdx) {
+    const vals = [el.voiceSlotVal0, el.voiceSlotVal1, el.voiceSlotVal2];
+    for (let i = 0; i < 3; i++) {
+      if (vals[i]) vals[i].textContent = nums[i] !== undefined ? String(nums[i]) : '--';
+    }
+    if (el.voiceSlotsRow) {
+      el.voiceSlotsRow.querySelectorAll('.voice-slot-chip').forEach((chip) => {
+        const idx = Number(chip.dataset.slotIdx);
+        chip.classList.toggle('active', idx === activeIdx);
+        chip.classList.toggle('filled', idx < activeIdx && nums[idx] !== undefined);
+      });
+    }
+  }
+
+  function formatLiveNumericPreview(nums, activeIdx) {
+    const fieldNames = ['收縮壓', '舒張壓', '心律'];
+    if (!nums || nums.length === 0) {
+      return `請唸「${fieldNames[activeIdx] || '收縮壓'}」數字...`;
+    }
+    if (activeIdx < 3 && nums.length <= activeIdx) {
+      return `請唸「${fieldNames[activeIdx]}」數字...`;
+    }
     const s = nums[0] !== undefined ? nums[0] : '--';
     const d = nums[1] !== undefined ? nums[1] : '--';
     const p = nums[2] !== undefined ? nums[2] : '--';
-    return `收縮壓：${s} ｜ 舒張壓：${d} ｜ 心律：${p}`;
+    return `已辨識：${s} / ${d} · 心律 ${p}`;
   }
 
   function showVoiceConfirmStep(transcript, infoMsg) {
@@ -1875,11 +1905,13 @@
     latestTranscript = '';
     voiceAccumulatedTranscript = '';
     voiceRestartCount = 0;
+    lockedSlotCount = 0;
     applyCurrentTimeToVoiceModal();
+    updateVoiceSlotUI([], 0);
 
     el.voiceListeningBox.classList.remove('hidden');
     el.voiceTranscript.textContent = '正在啟動麥克風...';
-    el.voiceStatusText.textContent = '聽到提示音後，請依序唸出三個數字：「收縮壓、舒張壓、心律」（完成後將自動帶回主畫面確認儲存）';
+    el.voiceStatusText.textContent = '依序唸出「收縮壓 → 舒張壓 → 心律」，每欄停頓 0.5 秒即自動切換下一欄';
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -1903,7 +1935,8 @@
         if (!isRestart) {
           playMicReadyBeep();
           const currentNums = extractNumbersFromSpeech(latestTranscript);
-          el.voiceTranscript.textContent = formatLiveNumericPreview(currentNums);
+          updateVoiceSlotUI(currentNums, lockedSlotCount);
+          el.voiceTranscript.textContent = formatLiveNumericPreview(currentNums, lockedSlotCount);
         }
       };
 
@@ -1914,17 +1947,44 @@
         }
         latestTranscript = `${voiceAccumulatedTranscript} ${sessionText}`.trim();
         const nums = extractNumbersFromSpeech(latestTranscript);
-        el.voiceTranscript.textContent = formatLiveNumericPreview(nums);
+
+        clearTimeout(voiceSettleTimer);
+        clearTimeout(voiceBreakpointTimer);
 
         const lastResult = event.results[event.results.length - 1];
         if (nums.length >= 3 && nums[2] >= 30) {
-          clearTimeout(voiceSettleTimer);
-          const delay = (lastResult && lastResult.isFinal) ? 0 : 320;
+          lockedSlotCount = 2;
+          updateVoiceSlotUI(nums, 2);
+          el.voiceTranscript.textContent = formatLiveNumericPreview(nums, 2);
+          const delay = (lastResult && lastResult.isFinal) ? 0 : VOICE_PAUSE_MS;
           voiceSettleTimer = setTimeout(() => {
             if (voiceListeningActive) {
               showVoiceConfirmStep(latestTranscript);
             }
           }, delay);
+          return;
+        }
+
+        const activeIdx = Math.min(2, lockedSlotCount);
+        updateVoiceSlotUI(nums, activeIdx);
+        el.voiceTranscript.textContent = formatLiveNumericPreview(nums, activeIdx);
+
+        if (nums.length > lockedSlotCount && nums[nums.length - 1] >= 30) {
+          voiceBreakpointTimer = setTimeout(() => {
+            if (!voiceListeningActive) return;
+            const currentNums = extractNumbersFromSpeech(latestTranscript);
+            if (currentNums.length >= 3 && currentNums[2] >= 30) {
+              showVoiceConfirmStep(latestTranscript);
+              return;
+            }
+            const nextIdx = Math.min(2, currentNums.length);
+            if (nextIdx > lockedSlotCount) {
+              lockedSlotCount = nextIdx;
+              playSlotAdvanceTick();
+              updateVoiceSlotUI(currentNums, lockedSlotCount);
+              el.voiceTranscript.textContent = formatLiveNumericPreview(currentNums, lockedSlotCount);
+            }
+          }, VOICE_PAUSE_MS);
         }
       };
 
@@ -1942,13 +2002,22 @@
         if (!voiceListeningActive || activeRecognition !== rec) return;
         voiceAccumulatedTranscript = latestTranscript;
         const nums = extractNumbersFromSpeech(latestTranscript);
-        if (nums.length >= 3 || isIOS) {
+        if (nums.length >= 3) {
           showVoiceConfirmStep(latestTranscript);
           return;
         }
-        if (voiceRestartCount < 3) {
+        if (nums.length > lockedSlotCount) {
+          lockedSlotCount = Math.min(2, nums.length);
+          updateVoiceSlotUI(nums, lockedSlotCount);
+          el.voiceTranscript.textContent = formatLiveNumericPreview(nums, lockedSlotCount);
+        }
+        if (voiceRestartCount < 4) {
           voiceRestartCount += 1;
-          setTimeout(() => launchSession(true), 60);
+          if (isIOS) {
+            launchSession(true);
+          } else {
+            setTimeout(() => launchSession(true), 40);
+          }
         } else {
           showVoiceConfirmStep(latestTranscript);
         }
@@ -2012,7 +2081,7 @@
         targetInput.dispatchEvent(new Event('input', { bubbles: true }));
         const lastResult = event.results[event.results.length - 1];
         clearTimeout(voiceSettleTimer);
-        const delay = (lastResult && lastResult.isFinal) ? 0 : 340;
+        const delay = (lastResult && lastResult.isFinal) ? 0 : VOICE_PAUSE_MS;
         voiceSettleTimer = setTimeout(() => {
           if (voiceListeningActive && capturedNum !== null) {
             applyNumber(capturedNum);

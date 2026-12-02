@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>血壓趨勢</title>
+  <title>血壓紀錄</title>
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -20,10 +20,12 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">❤️</div>
+        <div class="brand-icon" aria-hidden="true">
+          <img src="icons/icon-180.png" alt="血壓紀錄 Logo" class="brand-logo-img" />
+        </div>
         <div>
           <div class="brand-title-row">
-            <h1>血壓趨勢</h1>
+            <h1>血壓紀錄</h1>
             <button id="userGreeting" class="user-greeting hidden" type="button" title="點擊修改姓名"></button>
             <span id="storageBadge" class="storage-badge">💾 儲存引擎檢查中...</span>
           </div>
@@ -363,7 +365,12 @@
       <div id="voiceListeningBox" class="voice-listening-box">
         <div class="voice-pulse-dot" aria-hidden="true"></div>
         <div class="voice-transcript-box">
-          <div class="voice-transcript-label">即時數字辨識（收縮壓 ／ 舒張壓 ／ 心律）：</div>
+          <div class="voice-transcript-label">語音停頓 0.5 秒自動切換下一欄（收縮壓 → 舒張壓 → 心律）：</div>
+          <div id="voiceSlotsRow" class="voice-slots-row">
+            <span class="voice-slot-chip active" data-slot-idx="0">收縮壓：<strong id="voiceSlotVal0">--</strong></span>
+            <span class="voice-slot-chip" data-slot-idx="1">舒張壓：<strong id="voiceSlotVal1">--</strong></span>
+            <span class="voice-slot-chip" data-slot-idx="2">心律：<strong id="voiceSlotVal2">--</strong></span>
+          </div>
           <div id="voiceTranscript" class="voice-transcript-text">請說話，正在收音中...</div>
         </div>
         <button id="btnVoiceStop" class="btn btn-primary btn-sm" type="button">完成並帶入</button>
@@ -378,7 +385,7 @@
   <!-- 初次開啟姓名設定視窗 -->
   <div id="nameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
     <div class="modal-card">
-      <span class="slot-pill slot-morning">👋 歡迎使用血壓趨勢</span>
+      <span class="slot-pill slot-morning">👋 歡迎使用血壓紀錄</span>
       <h2 id="nameModalTitle">請問如何稱呼您？</h2>
       <p>輸入您的姓名後，系統將在畫面上方為您顯示專屬問候。</p>
       <form id="nameForm" novalidate>
