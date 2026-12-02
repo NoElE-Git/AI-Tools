@@ -29,6 +29,7 @@
   let firedMap = {};
   let userName = '';
   let currentRange = '7d';
+  let detailsGenerated = false;
   let snoozeUntil = 0;
   let dismissedBannerSlot = '';
   let activeRecognition = null;
@@ -63,6 +64,7 @@
     btnNotificationPerm: document.getElementById('btnNotificationPerm'),
     btnTestReminder: document.getElementById('btnTestReminder'),
     btnExportExcel: document.getElementById('btnExportExcel'),
+    btnExportExcelMobile: document.getElementById('btnExportExcelMobile'),
 
     bpForm: document.getElementById('bpForm'),
     formTitle: document.getElementById('formTitle'),
@@ -101,6 +103,8 @@
     filterSlot: document.getElementById('filterSlot'),
     filterRange: document.getElementById('filterRange'),
     filterSearch: document.getElementById('filterSearch'),
+    btnGenerateDetails: document.getElementById('btnGenerateDetails'),
+    recordsTableWrap: document.getElementById('recordsTableWrap'),
     recordsTableBody: document.getElementById('recordsTableBody'),
     recordsEmptyState: document.getElementById('recordsEmptyState'),
     recordsCountLabel: document.getElementById('recordsCountLabel'),
@@ -1453,15 +1457,29 @@
   }
 
   function renderRecordsTable() {
+    if (!detailsGenerated) {
+      el.recordsTableBody.innerHTML = '';
+      if (el.recordsTableWrap) el.recordsTableWrap.classList.add('hidden');
+      const rangeLabel = el.filterRange.options[el.filterRange.selectedIndex]?.text || '所選區間';
+      el.recordsEmptyState.textContent = `已選擇「${rangeLabel}」，請點擊「明細」按鈕產出紀錄明細。`;
+      el.recordsEmptyState.classList.remove('hidden');
+      el.recordsCountLabel.textContent = `尚未產出明細（總計 ${records.length} 筆紀錄）`;
+      return;
+    }
+
     const list = getFilteredRecords();
-    el.recordsCountLabel.textContent = `顯示 ${list.length} 筆（總計 ${records.length} 筆紀錄）`;
+    const rangeLabel = el.filterRange.options[el.filterRange.selectedIndex]?.text || '';
+    el.recordsCountLabel.textContent = `已產出「${rangeLabel}」：顯示 ${list.length} 筆（總計 ${records.length} 筆紀錄）`;
 
     if (list.length === 0) {
       el.recordsTableBody.innerHTML = '';
+      if (el.recordsTableWrap) el.recordsTableWrap.classList.add('hidden');
+      el.recordsEmptyState.textContent = '此區間目前尚無符合條件的紀錄。';
       el.recordsEmptyState.classList.remove('hidden');
       return;
     }
 
+    if (el.recordsTableWrap) el.recordsTableWrap.classList.remove('hidden');
     el.recordsEmptyState.classList.add('hidden');
     el.recordsTableBody.innerHTML = list.map(r => {
       const isMorning = r.slot === 'morning';
@@ -1487,6 +1505,17 @@
         </tr>
       `;
     }).join('');
+  }
+
+  function buildExcelSheetName(baseTitle, name) {
+    const cleanName = String(name || '').replace(/[:\\/?*\[\]]/g, '').trim();
+    if (!cleanName) return baseTitle.slice(0, 31);
+    const suffix = `(${cleanName})`;
+    if (baseTitle.length + suffix.length <= 31) {
+      return `${baseTitle}${suffix}`;
+    }
+    const maxNameLen = Math.max(1, 31 - baseTitle.length - 2);
+    return `${baseTitle}(${cleanName.slice(0, maxNameLen)})`;
   }
 
   // --- Excel Export (.xlsx) ---
@@ -1515,7 +1544,7 @@
       sheet1Rows.push([
         { v: toDisplayDate(r.date), s: rowStyle },
         { v: r.time, s: rowStyle },
-        { v: isMorning ? '早上 (藍)' : '晚上 (黃)', s: badgeStyle },
+        { v: isMorning ? '早上' : '晚上', s: badgeStyle },
         { v: r.sys, s: rowStyle },
         { v: r.dia, s: rowStyle },
         { v: r.pulse, s: rowStyle },
@@ -1526,11 +1555,11 @@
     const sheet2Rows = [
       [
         { v: '統計區間', s: 1 },
-        { v: '早上筆數 (藍)', s: 4 },
+        { v: '早上筆數', s: 4 },
         { v: '早上平均收縮壓', s: 4 },
         { v: '早上平均舒張壓', s: 4 },
         { v: '早上平均心律', s: 4 },
-        { v: '晚上筆數 (黃)', s: 5 },
+        { v: '晚上筆數', s: 5 },
         { v: '晚上平均收縮壓', s: 5 },
         { v: '晚上平均舒張壓', s: 5 },
         { v: '晚上平均心律', s: 5 }
@@ -1556,22 +1585,23 @@
 
     const blob = window.SimpleXLSX.generateWorkbookBlob([
       {
-        name: '血壓紀錄明細',
+        name: buildExcelSheetName('血壓紀錄明細', userName),
         rows: sheet1Rows,
         colWidths: [16, 10, 14, 15, 15, 13, 24]
       },
       {
-        name: '早晚趨勢統計',
+        name: buildExcelSheetName('早晚趨勢統計', userName),
         rows: sheet2Rows,
         colWidths: [16, 15, 16, 16, 15, 15, 16, 16, 15]
       }
     ]);
 
     const todayTag = toDateStr(new Date()).replace(/-/g, '');
+    const safeFileNamePrefix = userName ? `${userName.replace(/[\\/:*?"<>|]/g, '')}_` : '';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `血壓紀錄與趨勢表_${todayTag}.xlsx`;
+    a.download = `${safeFileNamePrefix}血壓紀錄與趨勢表_${todayTag}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1730,24 +1760,46 @@
   function showVoiceConfirmStep(transcript, infoMsg) {
     stopActiveRecognition();
     const nums = extractNumbersFromSpeech(transcript);
-    el.voiceListeningBox.classList.add('hidden');
-    el.voiceConfirmBox.classList.remove('hidden');
-    el.btnVoiceConfirm.classList.remove('hidden');
-    el.voiceError.classList.add('hidden');
 
-    el.voiceSys.value = nums[0] !== undefined ? String(nums[0]) : '';
-    el.voiceDia.value = nums[1] !== undefined ? String(nums[1]) : '';
-    el.voicePulse.value = nums[2] !== undefined ? String(nums[2]) : '';
-    el.voiceNote.value = '';
+    // 關閉語音彈窗，將辨識數字與現在時間帶入主頁面表單供確認並儲存
+    el.voiceModal.classList.add('hidden');
+    setMobilePage('input');
 
-    if (infoMsg) {
-      el.voiceRawSummary.textContent = infoMsg;
+    const now = new Date();
+    const parsed = from24HourTime(toTimeStr(now));
+    el.editingId.value = '';
+    el.formTitle.textContent = '新增血壓回報紀錄';
+    el.btnSubmitForm.textContent = '💾 儲存紀錄';
+    el.btnCancelEdit.classList.add('hidden');
+
+    el.inputDate.value = toDateStr(now);
+    el.inputHour.value = parsed.hour12;
+    el.inputMinute.value = parsed.minute;
+    const radio = el.bpForm.querySelector(`input[name="slot"][value="${parsed.slot}"]`);
+    if (radio) radio.checked = true;
+    syncMeridiemTag(el.timeMeridiemTag, parsed.slot);
+
+    el.inputSys.value = nums[0] !== undefined ? String(nums[0]) : '';
+    el.inputDia.value = nums[1] !== undefined ? String(nums[1]) : '';
+    el.inputPulse.value = nums[2] !== undefined ? String(nums[2]) : '';
+    el.formError.classList.add('hidden');
+    updateLivePreview();
+
+    el.bpForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (nums.length >= 3) {
+      el.inputNote.focus();
+      showToast(`語音辨識完成（${nums[0]} / ${nums[1]} · 心律 ${nums[2]}），請確認後點「儲存紀錄」！`);
+    } else if (infoMsg) {
+      showToast(infoMsg);
+      if (!el.inputSys.value) el.inputSys.focus();
     } else if (nums.length > 0) {
-      el.voiceRawSummary.textContent = `已辨識 ${Math.min(3, nums.length)} 組數字（${nums.slice(0, 3).join(' / ')}），請確認數值與備註後儲存。`;
+      showToast(`已帶入 ${nums.length} 組語音數字，請補充其餘欄位後儲存。`);
+      if (!el.inputDia.value) el.inputDia.focus();
+      else el.inputPulse.focus();
     } else {
-      el.voiceRawSummary.textContent = '未偵測到語音數字，請直接輸入數字或點「重新語音輸入」。';
+      showToast('未偵測到語音數字，請直接輸入數字或再試一次。');
+      el.inputSys.focus();
     }
-    el.voiceStatusText.textContent = '請確認語音輸入的數據與備註欄位，確認無誤後點選「確認儲存」。';
   }
 
   function startVoiceRecognition() {
@@ -2013,6 +2065,9 @@
       triggerReminderModal(slot, true);
     });
     el.btnExportExcel.addEventListener('click', handleExportExcel);
+    if (el.btnExportExcelMobile) {
+      el.btnExportExcelMobile.addEventListener('click', handleExportExcel);
+    }
 
     el.btnBannerQuickLog.addEventListener('click', () => {
       openQuickLogForSlot(el.missedBanner.dataset.slot || 'morning');
@@ -2116,9 +2171,20 @@
       renderTrendSection();
     });
 
-    // Records filters & row actions
-    [el.filterSlot, el.filterRange].forEach(node => node.addEventListener('change', renderRecordsTable));
-    el.filterSearch.addEventListener('input', renderRecordsTable);
+    // Records filters, "明細" generate button & row actions
+    [el.filterSlot, el.filterRange].forEach(node => node.addEventListener('change', () => {
+      detailsGenerated = false;
+      renderRecordsTable();
+    }));
+    el.filterSearch.addEventListener('input', () => {
+      if (detailsGenerated) renderRecordsTable();
+    });
+    if (el.btnGenerateDetails) {
+      el.btnGenerateDetails.addEventListener('click', () => {
+        detailsGenerated = true;
+        renderRecordsTable();
+      });
+    }
     el.recordsTableBody.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;

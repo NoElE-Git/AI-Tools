@@ -282,9 +282,9 @@
     <!-- 完整歷史回報表格 -->
     <section class="card records-card" data-mobile-pages="records">
       <div class="card-header records-header">
-        <div>
+        <div class="records-title-row">
           <h2>血壓/心律明細</h2>
-          <p class="card-desc">完整紀錄回報年/月/日、時間、早晚時段、收縮壓、舒張壓與心律</p>
+          <button id="btnExportExcelMobile" class="btn btn-success btn-sm mobile-only-btn" type="button">📊 匯出 Excel</button>
         </div>
 
         <div class="records-filters">
@@ -296,16 +296,17 @@
           <select id="filterRange" aria-label="篩選時間範圍">
             <option value="all">全部日期</option>
             <option value="7d">近一週</option>
-            <option value="4w">近4週</option>
+            <option value="4w">近四週</option>
             <option value="3m">近三個月</option>
             <option value="6m">近半年</option>
             <option value="1y">近一年</option>
           </select>
           <input type="search" id="filterSearch" placeholder="搜尋日期或備註..." aria-label="搜尋紀錄" />
+          <button id="btnGenerateDetails" class="btn btn-primary btn-sm" type="button">明細</button>
         </div>
       </div>
 
-      <div class="table-scroll">
+      <div class="table-scroll hidden" id="recordsTableWrap">
         <table class="data-table" id="recordsTable">
           <thead>
             <tr>
@@ -322,11 +323,11 @@
           <tbody id="recordsTableBody"></tbody>
         </table>
       </div>
-      <div id="recordsEmptyState" class="empty-state hidden">
-        目前尚無符合條件的紀錄。
+      <div id="recordsEmptyState" class="empty-state">
+        請先選擇上方的時段與時間區間後，點擊「明細」按鈕產出紀錄明細。
       </div>
       <div class="table-footer">
-        <span id="recordsCountLabel">共 0 筆紀錄</span>
+        <span id="recordsCountLabel">尚未產出明細（共 0 筆紀錄）</span>
       </div>
     </section>
   </main>

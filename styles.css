@@ -1163,6 +1163,38 @@ body {
   filter: brightness(0.97);
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.mobile-only-btn {
+  display: none;
+}
+
+.records-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.container,
+.main-grid,
+.trend-card,
+.trend-table-section,
+.records-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Mobile 5-Page Bottom Navigation (hidden on Desktop) */
 .mobile-tab-bar {
   display: none;
@@ -1171,6 +1203,17 @@ body {
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
   .desktop-only-btn {
     display: none !important;
+  }
+
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+
+  /* 移除 心律圖 / 趨勢表 / 明細 頁面的「血壓趨勢」表頭 */
+  body[data-active-page="pulse-chart"] .app-header,
+  body[data-active-page="trend-table"] .app-header,
+  body[data-active-page="records"] .app-header {
+    display: none;
   }
 
   .header-inner {
@@ -1203,14 +1246,65 @@ body {
   }
 
   .container {
-    padding: 12px 12px calc(78px + env(safe-area-inset-bottom));
+    padding: 12px 12px calc(82px + env(safe-area-inset-bottom));
     gap: 14px;
+    overflow-x: hidden;
   }
 
   .card {
     padding: 14px;
   }
 
+  /* 趨勢表頁面比照明細頁面的手機視覺大小與獨立左右捲動 */
+  .trend-table-section {
+    margin-top: 8px;
+  }
+
+  .trend-table-section .sub-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .trend-table-section .sub-header h3,
+  .records-card h2 {
+    font-size: 1.05rem;
+  }
+
+  .grouping-note {
+    font-size: 0.76rem;
+  }
+
+  .data-table {
+    font-size: 0.78rem;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 8px 9px;
+  }
+
+  .records-title-row {
+    width: 100%;
+  }
+
+  .records-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .records-filters select,
+  .records-filters input {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.82rem;
+    padding: 8px 9px;
+  }
+
+  /* 底部五頁導覽列：圖示大小與文字尺寸完全固定，不縮放 */
   .mobile-tab-bar {
     position: fixed;
     left: 0;
@@ -1225,28 +1319,49 @@ body {
     border-top: 1px solid var(--border);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .mobile-tab-btn {
     border: none;
     background: transparent;
+    height: 50px;
+    min-height: 50px;
+    max-height: 50px;
     padding: 4px 2px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
-    font-size: 0.72rem;
+    font-size: 11px;
+    line-height: 1.15;
     font-weight: 600;
     color: var(--text-muted);
     cursor: pointer;
     font-family: inherit;
     border-radius: 8px;
+    touch-action: manipulation;
+    transform: none !important;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .mobile-tab-btn:hover,
+  .mobile-tab-btn:active {
+    transform: none !important;
   }
 
   .mobile-tab-icon {
-    font-size: 1.15rem;
-    line-height: 1.1;
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    font-size: 18px;
+    line-height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .mobile-tab-btn.active {
