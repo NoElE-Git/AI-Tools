@@ -1201,6 +1201,16 @@ html {
   -webkit-overflow-scrolling: touch;
 }
 
+.chart-scroll-area.is-scrollable {
+  cursor: grab;
+}
+
+.chart-scroll-area.is-scrollable.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .table-scroll {
   width: 100%;
   max-width: 100%;
@@ -1224,22 +1234,10 @@ html {
     font-size: 16px !important;
   }
 
-  /* 手機版放大血壓與心律趨勢線圖，並支援獨立左右滑動 */
+  /* 手機／App 版圖表容器 */
   .chart-wrapper {
     padding: 8px 6px;
-    min-height: 290px;
-  }
-
-  #bpTrendChart {
-    width: 820px;
-    min-width: 820px;
-    height: 320px;
-  }
-
-  #pulseTrendChart {
-    width: 820px;
-    min-width: 820px;
-    height: 270px;
+    min-height: 250px;
   }
 
   .desktop-only-btn {

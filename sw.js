@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bp-tracker-cache-v6';
+const CACHE_NAME = 'bp-tracker-cache-v7';
 const ASSETS = [
   './',
   './index.html',

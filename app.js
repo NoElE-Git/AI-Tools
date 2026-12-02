@@ -1139,8 +1139,7 @@
       buckets: chartBuckets,
       hasData: hasChartData,
       todayIdx,
-      mode: 'bp',
-      height: 320
+      mode: 'bp'
     });
     renderSingleTrendChart({
       svg: el.pulseTrendChart,
@@ -1151,18 +1150,69 @@
       buckets: chartBuckets,
       hasData: hasChartData,
       todayIdx,
-      mode: 'pulse',
-      height: 270
+      mode: 'pulse'
     });
     renderTrendTable(tableBuckets);
   }
 
-  function renderSingleTrendChart({ svg, wrapper, scrollEl, tooltip, emptyEl, buckets, hasData, todayIdx, mode, height }) {
+  function isMobileChartView() {
+    return window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1024);
+  }
+
+  function getChartViewportConfig(mode, bucketCount, scrollEl) {
+    const isMobile = isMobileChartView();
+    const measuredW = scrollEl ? Math.floor(scrollEl.clientWidth) : 0;
+    const fallbackW = isMobile ? Math.max(280, window.innerWidth - 56) : 820;
+    const containerW = measuredW > 120 ? measuredW : fallbackW;
+
+    if (isMobile) {
+      const pointStep = 50;
+      const neededW = bucketCount * pointStep + 72;
+      const isOverflow = neededW > containerW + 2;
+      const W = isOverflow ? neededW : containerW;
+      const H = mode === 'bp' ? 300 : 250;
+      return {
+        isMobile: true,
+        isOverflow,
+        W,
+        H,
+        pad: { top: 28, right: 20, bottom: 38, left: 46 },
+        axisFont: 12,
+        guideFont: 11,
+        legendFont: 12,
+        todayFont: 11,
+        pointR: 4.5,
+        pointDiaR: 4
+      };
+    }
+
+    const pointStep = 44;
+    const neededW = bucketCount * pointStep + 80;
+    const isOverflow = neededW > containerW + 2;
+    const W = isOverflow ? neededW : containerW;
+    const H = mode === 'bp' ? 320 : 260;
+    return {
+      isMobile: false,
+      isOverflow,
+      W,
+      H,
+      pad: { top: 28, right: 24, bottom: 40, left: 50 },
+      axisFont: 12,
+      guideFont: 11,
+      legendFont: 12,
+      todayFont: 11,
+      pointR: 4,
+      pointDiaR: 3.5
+    };
+  }
+
+  function renderSingleTrendChart({ svg, wrapper, scrollEl, tooltip, emptyEl, buckets, hasData, todayIdx, mode }) {
     svg.innerHTML = '';
     tooltip.classList.add('hidden');
 
     if (!hasData) {
       svg.classList.add('hidden');
+      if (scrollEl) scrollEl.classList.remove('is-scrollable');
       emptyEl.classList.remove('hidden');
       return;
     }
@@ -1170,20 +1220,18 @@
     svg.classList.remove('hidden');
     emptyEl.classList.add('hidden');
 
-    const W = Math.max(820, buckets.length * 42);
-    const H = height || 320;
+    const cfg = getChartViewportConfig(mode, buckets.length, scrollEl);
+    const { W, H, pad, isOverflow, axisFont, guideFont, legendFont, todayFont, pointR, pointDiaR } = cfg;
+
+    // 1:1 SVG-to-CSS pixel sizing so Web and Mobile fonts always match page typography
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const isNarrow = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1024);
-    if (isNarrow || W > 820) {
-      svg.style.width = `${W}px`;
-      svg.style.minWidth = `${W}px`;
-      svg.style.height = `${H}px`;
-    } else {
-      svg.style.width = '';
-      svg.style.minWidth = '';
-      svg.style.height = '';
+    svg.style.width = `${W}px`;
+    svg.style.minWidth = `${W}px`;
+    svg.style.height = `${H}px`;
+    if (scrollEl) {
+      scrollEl.classList.toggle('is-scrollable', isOverflow);
     }
-    const pad = { top: 26, right: 24, bottom: 40, left: 50 };
+
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
@@ -1239,7 +1287,7 @@
       }));
       const txt = createSvgEl('text', {
         x: pad.left - 8, y: y + 4,
-        'text-anchor': 'end', fill: '#64748b', 'font-size': 11
+        'text-anchor': 'end', fill: '#64748b', 'font-size': axisFont
       });
       txt.textContent = v;
       svg.appendChild(txt);
@@ -1266,14 +1314,14 @@
       }));
       const lbl = createSvgEl('text', {
         x: W - pad.right - 2, y: y - 4,
-        'text-anchor': 'end', fill: g.color, 'font-size': 10, opacity: 0.85
+        'text-anchor': 'end', fill: g.color, 'font-size': guideFont, opacity: 0.85
       });
       lbl.textContent = g.label;
       svg.appendChild(lbl);
     }
 
-    // X-axis labels (thin out proportionally to chart width)
-    const maxLabels = Math.max(10, Math.floor(W / 70));
+    // X-axis labels (spaced to prevent label collision)
+    const maxLabels = Math.max(6, Math.floor(plotW / 54));
     const step = Math.max(1, Math.ceil(buckets.length / maxLabels));
     buckets.forEach((b, idx) => {
       if (idx % step !== 0 && idx !== buckets.length - 1 && idx !== todayIdx) return;
@@ -1283,7 +1331,7 @@
         'text-anchor': 'middle',
         fill: idx === todayIdx ? '#0f172a' : '#64748b',
         'font-weight': idx === todayIdx ? '700' : '400',
-        'font-size': 11
+        'font-size': axisFont
       });
       txt.textContent = b.label;
       svg.appendChild(txt);
@@ -1297,8 +1345,8 @@
         stroke: '#475569', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', opacity: 0.65
       }));
       const tLbl = createSvgEl('text', {
-        x: tx + 4, y: pad.top + 12,
-        'text-anchor': 'start', fill: '#334155', 'font-size': 10, 'font-weight': '700'
+        x: tx + 4, y: pad.top + 13,
+        'text-anchor': 'start', fill: '#334155', 'font-size': todayFont, 'font-weight': '700'
       });
       tLbl.textContent = '今日';
       svg.appendChild(tLbl);
@@ -1343,18 +1391,18 @@
 
     // Draw lines: Blue for Morning, Yellow/Amber for Evening
     if (mode === 'bp') {
-      drawSeries('morning', 'sys', COLORS.morning, false, 4);
-      drawSeries('morning', 'dia', COLORS.morning, true, 3.5);
-      drawSeries('evening', 'sys', COLORS.eveningStroke, false, 4);
-      drawSeries('evening', 'dia', COLORS.eveningStroke, true, 3.5);
+      drawSeries('morning', 'sys', COLORS.morning, false, pointR);
+      drawSeries('morning', 'dia', COLORS.morning, true, pointDiaR);
+      drawSeries('evening', 'sys', COLORS.eveningStroke, false, pointR);
+      drawSeries('evening', 'dia', COLORS.eveningStroke, true, pointDiaR);
     } else {
-      drawSeries('morning', 'pulse', COLORS.morning, false, 4.2);
-      drawSeries('evening', 'pulse', COLORS.eveningStroke, false, 4.2);
+      drawSeries('morning', 'pulse', COLORS.morning, false, pointR);
+      drawSeries('evening', 'pulse', COLORS.eveningStroke, false, pointR);
     }
 
     // Legend note inside SVG top-left
     const note = createSvgEl('text', {
-      x: pad.left + 4, y: 15, fill: '#475569', 'font-size': 11
+      x: pad.left + 4, y: 16, fill: '#475569', 'font-size': legendFont
     });
     note.textContent = mode === 'bp'
       ? '實線：收縮壓 ｜ 虛線：舒張壓 ｜ 藍：早上 ｜ 黃：晚上'
@@ -2052,6 +2100,44 @@
     updateBarPosition();
   }
 
+  // --- Mouse Drag-to-Scroll for Overflowing Charts (Desktop Web) ---
+  function bindChartDragScroll(scrollEl) {
+    if (!scrollEl) return;
+    let isDown = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let moved = false;
+
+    scrollEl.addEventListener('mousedown', (e) => {
+      if (!scrollEl.classList.contains('is-scrollable') || e.button !== 0) return;
+      isDown = true;
+      moved = false;
+      startX = e.pageX;
+      startScrollLeft = scrollEl.scrollLeft;
+      scrollEl.classList.add('is-dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      const dx = e.pageX - startX;
+      if (Math.abs(dx) > 4) moved = true;
+      scrollEl.scrollLeft = startScrollLeft - dx;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isDown) return;
+      isDown = false;
+      scrollEl.classList.remove('is-dragging');
+    });
+
+    scrollEl.addEventListener('click', (e) => {
+      if (moved) {
+        e.stopPropagation();
+        moved = false;
+      }
+    }, true);
+  }
+
   // --- Event Bindings ---
   function bindEvents() {
     // Sync settings inputs
@@ -2175,13 +2261,20 @@
       });
     }
 
-    // Trend tabs
+    // Trend tabs & chart drag-to-scroll + responsive resize
     el.rangeTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       currentRange = btn.dataset.range;
       el.rangeTabs.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
       renderTrendSection();
+    });
+    bindChartDragScroll(el.bpChartScroll);
+    bindChartDragScroll(el.pulseChartScroll);
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderTrendSection(), 120);
     });
 
     // Records filters, "明細" generate button & row actions
