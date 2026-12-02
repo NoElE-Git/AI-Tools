@@ -1,7 +1,7 @@
 {
-  "name": "每日早晚血壓紀錄與趨勢表",
-  "short_name": "血壓紀錄",
-  "description": "早上08:00、晚上19:00定時提醒回報血壓與心律，支援早晚藍黃趨勢圖表與一鍵匯出Excel。",
+  "name": "血壓趨勢",
+  "short_name": "血壓趨勢",
+  "description": "早上08:00、晚上19:00定時提醒，舒張壓 / 收縮壓 / 心律追蹤與趨勢分析。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

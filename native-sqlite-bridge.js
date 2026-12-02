@@ -128,7 +128,9 @@
       getSettings: () => getKV('settings'),
       saveSettings: (s) => setKV('settings', s),
       getFiredMap: () => getKV('fired_reminders'),
-      saveFiredMap: (m) => setKV('fired_reminders', m)
+      saveFiredMap: (m) => setKV('fired_reminders', m),
+      getUserName: () => getKV('user_name'),
+      saveUserName: (name) => setKV('user_name', name)
     };
 
     return true;

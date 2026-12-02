@@ -170,6 +170,15 @@
       return setKV('fired_reminders', map || {});
     }
 
+    async function getUserName() {
+      const val = await getKV('user_name');
+      return typeof val === 'string' ? val : '';
+    }
+
+    async function saveUserName(name) {
+      return setKV('user_name', String(name || '').trim());
+    }
+
     return {
       engine: 'indexeddb',
       label: 'IndexedDB（網頁版 PWA）',
@@ -185,7 +194,9 @@
       getSettings,
       saveSettings,
       getFiredMap,
-      saveFiredMap
+      saveFiredMap,
+      getUserName,
+      saveUserName
     };
   }
 
@@ -216,7 +227,14 @@
         const map = await nativeBridge.getFiredMap();
         return map && typeof map === 'object' ? map : {};
       },
-      saveFiredMap: (map) => nativeBridge.saveFiredMap(map || {})
+      saveFiredMap: (map) => nativeBridge.saveFiredMap(map || {}),
+      async getUserName() {
+        const val = typeof nativeBridge.getUserName === 'function' ? await nativeBridge.getUserName() : '';
+        return typeof val === 'string' ? val : '';
+      },
+      saveUserName: (name) => typeof nativeBridge.saveUserName === 'function'
+        ? nativeBridge.saveUserName(String(name || '').trim())
+        : Promise.resolve()
     };
   }
 
@@ -261,6 +279,8 @@
     getSettings: () => ensureDriver().getSettings(),
     saveSettings: (s) => ensureDriver().saveSettings(s),
     getFiredMap: () => ensureDriver().getFiredMap(),
-    saveFiredMap: (m) => ensureDriver().saveFiredMap(m)
+    saveFiredMap: (m) => ensureDriver().saveFiredMap(m),
+    getUserName: () => ensureDriver().getUserName(),
+    saveUserName: (name) => ensureDriver().saveUserName(name)
   };
 })(window);

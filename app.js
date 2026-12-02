@@ -27,6 +27,7 @@
     soundEnabled: true
   };
   let firedMap = {};
+  let userName = '';
   let currentRange = '7d';
   let snoozeUntil = 0;
   let dismissedBannerSlot = '';
@@ -35,6 +36,7 @@
 
   // DOM References
   const el = {
+    userGreeting: document.getElementById('userGreeting'),
     storageBadge: document.getElementById('storageBadge'),
     clockDisplay: document.getElementById('clockDisplay'),
     nextReminderText: document.getElementById('nextReminderText'),
@@ -131,6 +133,13 @@
     voiceError: document.getElementById('voiceError'),
     btnVoiceCancel: document.getElementById('btnVoiceCancel'),
     btnVoiceConfirm: document.getElementById('btnVoiceConfirm'),
+
+    nameModal: document.getElementById('nameModal'),
+    nameForm: document.getElementById('nameForm'),
+    inputUserName: document.getElementById('inputUserName'),
+    nameError: document.getElementById('nameError'),
+
+    mobileTabBar: document.getElementById('mobileTabBar'),
 
     toast: document.getElementById('toast')
   };
@@ -264,7 +273,7 @@
     });
   }
 
-  // --- Speech Number Extraction (supports Arabic, mixed, merged digits, & Chinese numerals) ---
+  // --- Speech Number Extraction (supports Arabic, mixed, merged digits, Chinese numerals & homophones) ---
   function normalizeSpeechText(text) {
     if (!text) return '';
     return text
@@ -281,7 +290,16 @@
       .replace(/拾/g, '十')
       .replace(/佰/g, '百')
       .replace(/廿/g, '二十')
-      .replace(/卅/g, '三十');
+      .replace(/卅/g, '三十')
+      // Taiwan Mandarin ASR homophones for 90, 94, 70, 40, etc.
+      .replace(/(?:就是|酒時|舊時|久時|救世|舊式)/g, '九十')
+      .replace(/其實/g, '七十')
+      .replace(/事實/g, '四十')
+      .replace(/([一二兩三四五六七八九\d])時/g, '$1十')
+      .replace(/([十\d])[事死]/g, '$1四')
+      .replace(/洞/g, '零')
+      .replace(/拐/g, '七')
+      .replace(/勾/g, '九');
   }
 
   function parseMixedNumeralSegment(token) {
@@ -448,19 +466,28 @@
     return mergeSplitSpokenFragments(expanded);
   }
 
-  function pickBestTranscriptFromResult(result) {
+  function pickBestTranscriptFromResult(result, expectedCount = 3) {
     if (!result || result.length === 0) return '';
     let bestText = result[0].transcript || '';
     let bestScore = -1;
     for (let a = 0; a < result.length; a++) {
       const txt = result[a].transcript || '';
       const nums = extractNumbersFromSpeech(txt);
-      let score = Math.min(3, nums.length) * 10;
-      if (nums.length >= 2 && nums[0] >= 60 && nums[0] <= 260 && nums[1] >= 30 && nums[1] <= 180 && nums[0] > nums[1]) {
-        score += 5;
-      }
-      if (nums.length >= 3 && nums[2] >= 30 && nums[2] <= 220) {
-        score += 5;
+      let score = 0;
+      if (expectedCount === 1) {
+        const valid = nums.find(n => n >= 30 && n <= 260);
+        if (valid !== undefined) score += 20;
+        if (nums.length === 1) score += 5;
+        if (/\d/.test(txt)) score += 2;
+      } else {
+        score = Math.min(3, nums.length) * 10;
+        if (nums.length >= 2 && nums[0] >= 50 && nums[0] <= 260 && nums[1] >= 30 && nums[1] <= 180 && nums[0] > nums[1]) {
+          score += 5;
+        }
+        if (nums.length >= 3 && nums[2] >= 30 && nums[2] <= 220) {
+          score += 5;
+        }
+        if (/\d/.test(txt)) score += 1;
       }
       if (score > bestScore) {
         bestScore = score;
@@ -626,8 +653,20 @@
     );
   }
 
+  function setMobilePage(page) {
+    if (!page) return;
+    document.body.setAttribute('data-active-page', page);
+    if (el.mobileTabBar) {
+      el.mobileTabBar.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.page === page);
+      });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function openQuickLogForSlot(slot) {
     el.reminderModal.classList.add('hidden');
+    setMobilePage('input');
     resetFormDefaults(slot);
     el.inputSys.focus();
     el.bpForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -671,12 +710,7 @@
     if (!next) {
       el.nextReminderText.textContent = '提醒已全部關閉';
     } else {
-      const diffMs = Math.max(0, next.time - now);
-      const totalMin = Math.floor(diffMs / 60000);
-      const hrs = Math.floor(totalMin / 60);
-      const mins = totalMin % 60;
-      const secs = Math.floor((diffMs % 60000) / 1000);
-      el.nextReminderText.textContent = `下次提醒：${next.label}（剩 ${hrs} 小時 ${mins} 分 ${secs} 秒）`;
+      el.nextReminderText.textContent = `下次提醒：${next.label}`;
     }
 
     const todayStr = toDateStr(now);
@@ -849,6 +883,7 @@
   function startEditRecord(id) {
     const rec = records.find(r => r.id === id);
     if (!rec) return;
+    setMobilePage('input');
     el.editingId.value = rec.id;
     el.formTitle.textContent = '編輯血壓紀錄';
     el.btnSubmitForm.textContent = '✅ 更新紀錄';
@@ -1757,7 +1792,7 @@
       rec.onresult = (event) => {
         let sessionText = '';
         for (let i = 0; i < event.results.length; i++) {
-          sessionText += pickBestTranscriptFromResult(event.results[i]) + ' ';
+          sessionText += pickBestTranscriptFromResult(event.results[i], 3) + ' ';
         }
         latestTranscript = `${voiceAccumulatedTranscript} ${sessionText}`.trim();
         const nums = extractNumbersFromSpeech(latestTranscript);
@@ -1766,7 +1801,7 @@
         const lastResult = event.results[event.results.length - 1];
         if (nums.length >= 3 && nums[2] >= 30) {
           clearTimeout(voiceSettleTimer);
-          const delay = (lastResult && lastResult.isFinal) ? 0 : 220;
+          const delay = (lastResult && lastResult.isFinal) ? 0 : 320;
           voiceSettleTimer = setTimeout(() => {
             if (voiceListeningActive) {
               showVoiceConfirmStep(latestTranscript);
@@ -1849,7 +1884,7 @@
     rec.onresult = (event) => {
       let txt = '';
       for (let i = 0; i < event.results.length; i++) {
-        txt += pickBestTranscriptFromResult(event.results[i]) + ' ';
+        txt += pickBestTranscriptFromResult(event.results[i], 1) + ' ';
       }
       const nums = extractNumbersFromSpeech(txt.trim());
       const valid = nums.find(n => n >= 30 && n <= 260);
@@ -1859,7 +1894,7 @@
         targetInput.dispatchEvent(new Event('input', { bubbles: true }));
         const lastResult = event.results[event.results.length - 1];
         clearTimeout(voiceSettleTimer);
-        const delay = (lastResult && lastResult.isFinal) ? 0 : 180;
+        const delay = (lastResult && lastResult.isFinal) ? 0 : 340;
         voiceSettleTimer = setTimeout(() => {
           if (voiceListeningActive && capturedNum !== null) {
             applyNumber(capturedNum);
@@ -2033,6 +2068,45 @@
       }
     });
 
+    // Mobile 5-page bottom tab navigation
+    if (el.mobileTabBar) {
+      el.mobileTabBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('.mobile-tab-btn');
+        if (!btn) return;
+        setMobilePage(btn.dataset.page);
+      });
+    }
+
+    // First-visit user name form + click greeting to rename
+    if (el.nameForm) {
+      el.nameForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        el.nameError.classList.add('hidden');
+        const name = el.inputUserName.value.trim();
+        if (!name) {
+          el.nameError.textContent = '請輸入您的姓名。';
+          el.nameError.classList.remove('hidden');
+          el.inputUserName.focus();
+          return;
+        }
+        userName = name;
+        try {
+          await window.BPStorage.saveUserName(userName);
+        } catch {
+          // Non-fatal if storage throws
+        }
+        renderUserGreeting();
+        el.nameModal.classList.add('hidden');
+        showToast(`${userName} 您好，歡迎開始記錄！`);
+      });
+    }
+
+    if (el.userGreeting) {
+      el.userGreeting.addEventListener('click', () => {
+        openNameModal();
+      });
+    }
+
     // Trend tabs
     el.rangeTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.tab-btn');
@@ -2067,6 +2141,24 @@
     });
   }
 
+  function renderUserGreeting() {
+    if (!el.userGreeting) return;
+    if (userName) {
+      el.userGreeting.textContent = `${userName} 您好`;
+      el.userGreeting.classList.remove('hidden');
+    } else {
+      el.userGreeting.classList.add('hidden');
+    }
+  }
+
+  function openNameModal() {
+    if (!el.nameModal) return;
+    el.nameError.classList.add('hidden');
+    el.inputUserName.value = userName || '';
+    el.nameModal.classList.remove('hidden');
+    setTimeout(() => el.inputUserName.focus(), 80);
+  }
+
   // --- PWA Service Worker ---
   function registerSW() {
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
@@ -2090,6 +2182,7 @@
       records = await window.BPStorage.getAllRecords();
       settings = await window.BPStorage.getSettings();
       firedMap = await window.BPStorage.getFiredMap();
+      userName = await window.BPStorage.getUserName();
       sortRecordsInMemory();
     } catch {
       if (el.storageBadge) {
@@ -2098,6 +2191,7 @@
       showToast('資料庫初始化失敗，請確認瀏覽器支援 IndexedDB 或原生 SQLite 環境。');
     }
 
+    renderUserGreeting();
     resetFormDefaults();
     bindEvents();
     updateNotificationButton();
@@ -2105,6 +2199,10 @@
     checkRemindersTick();
     setInterval(checkRemindersTick, 1000);
     registerSW();
+
+    if (!userName) {
+      openNameModal();
+    }
   }
 
   init();

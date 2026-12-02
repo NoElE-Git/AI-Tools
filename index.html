@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>每日早晚血壓紀錄與趨勢表</title>
+  <title>血壓趨勢</title>
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body data-active-page="input">
   <!-- 頂部導覽與提醒狀態列 -->
   <header class="app-header">
     <div class="header-inner">
@@ -23,10 +23,11 @@
         <div class="brand-icon" aria-hidden="true">❤️</div>
         <div>
           <div class="brand-title-row">
-            <h1>每日早晚血壓紀錄與趨勢表</h1>
+            <h1>血壓趨勢</h1>
+            <button id="userGreeting" class="user-greeting hidden" type="button" title="點擊修改姓名"></button>
             <span id="storageBadge" class="storage-badge">💾 儲存引擎檢查中...</span>
           </div>
-          <p class="subtitle">早上 08:00（藍）＆ 晚上 19:00（黃）定時提醒 · 舒張壓 / 收縮壓 / 心律追蹤</p>
+          <p class="subtitle">早上 08:00（藍）＆ 晚上 19:00（黃）定時提醒 · 舒張壓 / 收縮壓 / 心律</p>
         </div>
       </div>
 
@@ -34,7 +35,7 @@
         <button id="btnNotificationPerm" class="btn btn-outline" type="button" title="開啟桌面推播提醒">
           🔔 開啟系統提醒
         </button>
-        <button id="btnTestReminder" class="btn btn-outline" type="button" title="立即測試提醒視窗與提示音">
+        <button id="btnTestReminder" class="btn btn-outline desktop-only-btn" type="button" title="立即測試提醒視窗與提示音">
           🔊 測試提醒
         </button>
         <button id="btnExportExcel" class="btn btn-success" type="button">
@@ -61,7 +62,7 @@
     </section>
 
     <!-- 今日早晚打卡與下次提醒狀態 -->
-    <section class="status-grid" aria-label="今日提醒與量測狀態">
+    <section class="status-grid" data-mobile-pages="input" aria-label="今日提醒與量測狀態">
       <div class="status-card status-morning">
         <div class="status-card-header">
           <span class="slot-pill slot-morning">☀️ 早上時段（08:00 提醒）</span>
@@ -106,7 +107,7 @@
     <!-- 主要雙欄：左新增/編輯表單 + 右側趨勢圖表 -->
     <section class="main-grid">
       <!-- 新增紀錄表單 -->
-      <aside class="card form-card">
+      <aside class="card form-card" data-mobile-pages="input">
         <div class="card-header">
           <h2 id="formTitle">新增血壓回報紀錄</h2>
           <div class="form-header-actions">
@@ -121,7 +122,7 @@
           <input type="hidden" id="editingId" value="" />
 
           <div class="form-group">
-            <label>量測時段（自動綁定時間上午／下午）</label>
+            <label>量測時段</label>
             <div class="slot-selector" role="radiogroup" aria-label="量測時段">
               <label class="slot-option morning">
                 <input type="radio" name="slot" value="morning" checked />
@@ -203,11 +204,10 @@
       </aside>
 
       <!-- 趨勢圖表與區間統計 -->
-      <section class="card trend-card">
+      <section class="card trend-card" data-mobile-pages="bp-chart pulse-chart trend-table">
         <div class="card-header trend-header">
           <div>
             <h2>血壓與心律趨勢圖表</h2>
-            <p class="card-desc">藍線代表 <strong>早上</strong>，黃線代表 <strong>晚上</strong></p>
           </div>
           <div class="legend-pills">
             <span class="legend-item"><i class="dot dot-morning"></i> 早上（藍）</span>
@@ -227,10 +227,10 @@
         </div>
 
         <!-- 區間統計摘要 -->
-        <div class="summary-strip" id="trendSummaryStrip"></div>
+        <div class="summary-strip" id="trendSummaryStrip" data-mobile-subpages="bp-chart pulse-chart trend-table"></div>
 
         <!-- SVG 互動式血壓（收縮/舒張）趨勢圖 -->
-        <div class="chart-block">
+        <div class="chart-block" id="bpChartBlock" data-mobile-subpages="bp-chart">
           <div class="chart-sub-title">血壓趨勢（收縮壓／舒張壓 mmHg）</div>
           <div class="chart-wrapper" id="bpChartWrapper">
             <div id="bpChartTooltip" class="chart-tooltip hidden"></div>
@@ -242,7 +242,7 @@
         </div>
 
         <!-- SVG 互動式心律趨勢圖（置於血壓趨勢圖正下方） -->
-        <div class="chart-block">
+        <div class="chart-block" id="pulseChartBlock" data-mobile-subpages="pulse-chart">
           <div class="chart-sub-title">心律趨勢（bpm）</div>
           <div class="chart-wrapper chart-wrapper-pulse" id="pulseChartWrapper">
             <div id="pulseChartTooltip" class="chart-tooltip hidden"></div>
@@ -254,7 +254,7 @@
         </div>
 
         <!-- 區間分組早晚對照趨勢表格 -->
-        <div class="trend-table-section">
+        <div class="trend-table-section" data-mobile-subpages="trend-table">
           <div class="sub-header">
             <h3>區間早晚平均趨勢對照表</h3>
             <span id="trendGroupingNote" class="grouping-note"></span>
@@ -280,10 +280,10 @@
     </section>
 
     <!-- 完整歷史回報表格 -->
-    <section class="card records-card">
+    <section class="card records-card" data-mobile-pages="records">
       <div class="card-header records-header">
         <div>
-          <h2>血壓回報紀錄明細表</h2>
+          <h2>血壓/心律明細</h2>
           <p class="card-desc">完整紀錄回報年/月/日、時間、早晚時段、收縮壓、舒張壓與心律</p>
         </div>
 
@@ -368,7 +368,7 @@
         <div class="voice-parsed-note" id="voiceRawSummary"></div>
 
         <div class="form-group">
-          <label>量測時段（依語音輸入時之現在時間自動判定）</label>
+          <label>量測時段</label>
           <div class="slot-selector" role="radiogroup" aria-label="語音確認時段">
             <label class="slot-option morning">
               <input type="radio" name="voiceSlot" value="morning" checked />
@@ -435,6 +435,49 @@
       </div>
     </div>
   </div>
+
+  <!-- 初次開啟姓名設定視窗 -->
+  <div id="nameModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
+    <div class="modal-card">
+      <span class="slot-pill slot-morning">👋 歡迎使用血壓趨勢</span>
+      <h2 id="nameModalTitle">請問如何稱呼您？</h2>
+      <p>輸入您的姓名後，系統將在畫面上方為您顯示專屬問候。</p>
+      <form id="nameForm" novalidate>
+        <div class="form-group">
+          <label for="inputUserName">您的姓名</label>
+          <input type="text" id="inputUserName" maxlength="24" placeholder="例如：王小明" required />
+        </div>
+        <div id="nameError" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions voice-modal-actions">
+          <button id="btnSaveUserName" class="btn btn-primary btn-block" type="submit">確認</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 手機／App 底部五頁導覽列 -->
+  <nav id="mobileTabBar" class="mobile-tab-bar" aria-label="手機頁面切換">
+    <button type="button" class="mobile-tab-btn active" data-page="input">
+      <span class="mobile-tab-icon" aria-hidden="true">📝</span>
+      <span>輸入</span>
+    </button>
+    <button type="button" class="mobile-tab-btn" data-page="bp-chart">
+      <span class="mobile-tab-icon" aria-hidden="true">📈</span>
+      <span>血壓圖</span>
+    </button>
+    <button type="button" class="mobile-tab-btn" data-page="pulse-chart">
+      <span class="mobile-tab-icon" aria-hidden="true">💓</span>
+      <span>心律圖</span>
+    </button>
+    <button type="button" class="mobile-tab-btn" data-page="trend-table">
+      <span class="mobile-tab-icon" aria-hidden="true">📋</span>
+      <span>趨勢表</span>
+    </button>
+    <button type="button" class="mobile-tab-btn" data-page="records">
+      <span class="mobile-tab-icon" aria-hidden="true">🗂️</span>
+      <span>明細</span>
+    </button>
+  </nav>
 
   <!-- Toast 通知 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
