@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bp-tracker-cache-v7';
+const CACHE_NAME = 'bp-tracker-cache-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -10,8 +10,7 @@ const ASSETS = [
   './manifest.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon.svg'
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
